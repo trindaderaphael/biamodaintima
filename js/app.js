@@ -1,0 +1,460 @@
+(function () {
+  "use strict";
+
+  const config = window.STORE_CONFIG || {};
+  const produtos = window.PRODUTOS || [];
+
+  let activeCategory = "todos";
+  let searchQuery = "";
+
+  // -------------------------------------------------------------------------
+  // 1. Aplica configurações dinâmicas de links e textos
+  // -------------------------------------------------------------------------
+  function applyStoreConfig() {
+    const topBarText = document.getElementById("topBarText");
+    if (topBarText && config.avisoTopo) topBarText.textContent = config.avisoTopo;
+
+    const addressEl = document.getElementById("storeAddress");
+    if (addressEl && config.endereco) addressEl.textContent = config.endereco;
+
+    const hoursEl = document.getElementById("storeHours");
+    if (hoursEl && config.horarioSemana && config.horarioSabado) {
+      hoursEl.textContent = `${config.horarioSemana} • ${config.horarioSabado}`;
+    }
+
+    const yearEl = document.getElementById("currentYear");
+    if (yearEl) yearEl.textContent = new Date().getFullYear();
+
+    document.querySelectorAll('[data-link="shopee"]').forEach((el) => {
+      if (config.shopeeUrl) el.href = config.shopeeUrl;
+    });
+    document.querySelectorAll('[data-link="whatsapp"]').forEach((el) => {
+      if (config.whatsappUrl) el.href = config.whatsappUrl;
+    });
+    document.querySelectorAll('[data-link="instagram"]').forEach((el) => {
+      if (config.instagramUrl) el.href = config.instagramUrl;
+    });
+    document.querySelectorAll('[data-link="maps"]').forEach((el) => {
+      if (config.mapsUrl) el.href = config.mapsUrl;
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // 2. Scroll Reveal & Spotlight interativo nos cards
+  // -------------------------------------------------------------------------
+  function initScrollReveal() {
+    const elements = document.querySelectorAll(".reveal:not(.is-visible)");
+    if (!("IntersectionObserver" in window)) {
+      elements.forEach((el) => el.classList.add("is-visible"));
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("is-visible");
+            observer.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.12, rootMargin: "0px 0px -30px 0px" }
+    );
+
+    elements.forEach((el) => observer.observe(el));
+  }
+
+  function bindCardSpotlight() {
+    const grid = document.getElementById("productsGrid");
+    if (!grid) return;
+
+    grid.addEventListener("pointermove", (e) => {
+      const card = e.target.closest(".product-card");
+      if (!card) return;
+      const rect = card.getBoundingClientRect();
+      card.style.setProperty("--mx", `${e.clientX - rect.left}px`);
+      card.style.setProperty("--my", `${e.clientY - rect.top}px`);
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // 3. Rastreamento simples de cliques (preparado para GA4 / Meta Pixel)
+  // -------------------------------------------------------------------------
+  function trackEvent(eventName, payload) {
+    if (typeof window.gtag === "function") {
+      window.gtag("event", eventName, payload || {});
+    }
+    if (typeof window.fbq === "function") {
+      window.fbq("trackCustom", eventName, payload || {});
+    }
+  }
+
+  document.addEventListener("click", (event) => {
+    const tracked = event.target.closest("[data-track]");
+    if (tracked) {
+      trackEvent("cta_click", { label: tracked.dataset.track });
+    }
+  });
+
+  // -------------------------------------------------------------------------
+  // 4. Menu Mobile
+  // -------------------------------------------------------------------------
+  const menuToggle = document.getElementById("menuToggle");
+  const mobileNav = document.getElementById("mobileNav");
+  if (menuToggle && mobileNav) {
+    menuToggle.addEventListener("click", () => {
+      const open = mobileNav.classList.toggle("is-open");
+      menuToggle.setAttribute("aria-expanded", String(open));
+    });
+    mobileNav.querySelectorAll("a").forEach((link) => {
+      link.addEventListener("click", () => {
+        mobileNav.classList.remove("is-open");
+        menuToggle.setAttribute("aria-expanded", "false");
+      });
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // 5. Catálogo & Filtros
+  // -------------------------------------------------------------------------
+  const productsGrid = document.getElementById("productsGrid");
+  const filterPills = document.querySelectorAll("#filterPills .filter-pill");
+  const highlightBtns = document.querySelectorAll("#categoryHighlights .highlight-btn");
+  const searchInput = document.getElementById("searchInput");
+
+  function escapeHtml(text) {
+    return String(text || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function getProductShopeeUrl(produto) {
+    return produto.shopeeUrl && produto.shopeeUrl.trim()
+      ? produto.shopeeUrl
+      : config.shopeeUrl;
+  }
+
+  function renderProducts() {
+    if (!productsGrid) return;
+
+    const query = searchQuery.trim().toLowerCase();
+    const filtered = produtos.filter((p) => {
+      const matchCategory = activeCategory === "todos" || p.categoria === activeCategory;
+      const matchQuery =
+        !query ||
+        p.nome.toLowerCase().includes(query) ||
+        p.categoriaLabel.toLowerCase().includes(query) ||
+        p.descricao.toLowerCase().includes(query) ||
+        (p.badge && p.badge.toLowerCase().includes(query));
+      return matchCategory && matchQuery;
+    });
+
+    if (!filtered.length) {
+      productsGrid.innerHTML = `
+        <div class="empty-state">
+          <p style="margin-bottom: 14px;">Nenhuma peça encontrada com esse filtro.</p>
+          <button type="button" class="btn btn--gold btn--sm" id="resetFilterBtn">Mostrar todas as peças</button>
+        </div>
+      `;
+      const resetBtn = document.getElementById("resetFilterBtn");
+      if (resetBtn) {
+        resetBtn.addEventListener("click", () => {
+          setCategory("todos");
+          if (searchInput) searchInput.value = "";
+          searchQuery = "";
+          renderProducts();
+        });
+      }
+      return;
+    }
+
+    productsGrid.innerHTML = filtered
+      .map((p) => {
+        const shopeeHref = getProductShopeeUrl(p);
+        const swatchesHtml = (p.cores || [])
+          .slice(0, 5)
+          .map(
+            (c) =>
+              `<span class="swatch" title="${escapeHtml(c.nome)}" style="background-color: ${escapeHtml(c.hex)};"></span>`
+          )
+          .join("");
+
+        const sizesText = (p.tamanhos || []).join(" • ");
+
+        return `
+          <article class="product-card" data-product-id="${escapeHtml(p.id)}">
+            <div class="product-card__media" data-open-modal="${escapeHtml(p.id)}">
+              <img src="${escapeHtml(p.imagem)}" alt="${escapeHtml(p.nome)}" loading="lazy">
+              ${p.badge ? `<span class="product-card__badge">${escapeHtml(p.badge)}</span>` : ""}
+              <button type="button" class="product-card__quickview" data-open-modal="${escapeHtml(p.id)}">Ver detalhes</button>
+            </div>
+            <div class="product-card__body">
+              <span class="product-card__cat">${escapeHtml(p.categoriaLabel)}</span>
+              <h3 class="product-card__title" data-open-modal="${escapeHtml(p.id)}">${escapeHtml(p.nome)}</h3>
+              <div class="product-card__meta">
+                <div class="swatches" aria-label="Cores disponíveis">${swatchesHtml}</div>
+                <span class="sizes-tag">${escapeHtml(sizesText)}</span>
+              </div>
+              <div class="product-card__price-row">
+                <span class="product-card__price">${escapeHtml(p.preco)}</span>
+                ${p.precoAntigo ? `<span class="product-card__old-price">${escapeHtml(p.precoAntigo)}</span>` : ""}
+              </div>
+              <p class="product-card__note">${escapeHtml(p.parcelamento || "")}</p>
+              <div class="product-card__actions">
+                <a class="btn btn--shopee" href="${escapeHtml(shopeeHref)}" target="_blank" rel="noopener noreferrer" data-track="product_shopee_${escapeHtml(p.id)}">
+                  Shopee
+                </a>
+                <a class="product-card__wa-btn" href="${escapeHtml(config.whatsappUrl)}" target="_blank" rel="noopener noreferrer" title="Tirar dúvida no WhatsApp" aria-label="Tirar dúvida no WhatsApp sobre ${escapeHtml(p.nome)}" data-track="product_wa_${escapeHtml(p.id)}">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.52 3.48A11.86 11.86 0 0 0 12.06 0C5.48 0 .14 5.34.14 11.92c0 2.1.55 4.15 1.59 5.95L0 24l6.31-1.65a11.87 11.87 0 0 0 5.75 1.47h.01c6.58 0 11.92-5.34 11.92-11.92 0-3.18-1.24-6.17-3.47-8.42ZM12.07 21.8h-.01a9.87 9.87 0 0 1-5.03-1.38l-.36-.21-3.74.98 1-3.65-.24-.37a9.86 9.86 0 0 1-1.52-5.25c0-5.46 4.44-9.9 9.9-9.9 2.64 0 5.13 1.03 7 2.9a9.83 9.83 0 0 1 2.9 7c0 5.46-4.44 9.88-9.9 9.88Zm5.43-7.41c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.61-.92-2.21-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.08-.8.37-.27.3-1.04 1.02-1.04 2.48 0 1.46 1.07 2.88 1.22 3.08.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.69.63.71.23 1.36.2 1.87.12.57-.09 1.76-.72 2.01-1.41.25-.7.25-1.29.17-1.41-.07-.13-.27-.2-.57-.35Z"/></svg>
+                </a>
+              </div>
+            </div>
+          </article>
+        `;
+      })
+      .join("");
+  }
+
+  function setCategory(cat, scrollToCatalog) {
+    activeCategory = cat;
+    filterPills.forEach((btn) =>
+      btn.classList.toggle("is-active", btn.dataset.category === cat)
+    );
+    highlightBtns.forEach((btn) =>
+      btn.classList.toggle("is-active", btn.dataset.category === cat)
+    );
+    renderProducts();
+
+    if (scrollToCatalog) {
+      const target = document.getElementById("catalogo");
+      if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }
+
+  filterPills.forEach((btn) => {
+    btn.addEventListener("click", () => setCategory(btn.dataset.category, false));
+  });
+
+  highlightBtns.forEach((btn) => {
+    btn.addEventListener("click", () => setCategory(btn.dataset.category, true));
+  });
+
+  if (searchInput) {
+    searchInput.addEventListener("input", (e) => {
+      searchQuery = e.target.value;
+      renderProducts();
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // 6. Modal de Detalhes do Produto
+  // -------------------------------------------------------------------------
+  const modal = document.getElementById("productModal");
+  const modalImg = document.getElementById("modalImg");
+  const modalCategory = document.getElementById("modalCategory");
+  const modalTitle = document.getElementById("modalTitle");
+  const modalPrice = document.getElementById("modalPrice");
+  const modalOldPrice = document.getElementById("modalOldPrice");
+  const modalDesc = document.getElementById("modalDesc");
+  const modalSizes = document.getElementById("modalSizes");
+  const modalColors = document.getElementById("modalColors");
+  const modalHighlights = document.getElementById("modalHighlights");
+  const modalShopeeBtn = document.getElementById("modalShopeeBtn");
+  const modalWhatsappBtn = document.getElementById("modalWhatsappBtn");
+
+  function openProductModal(productId) {
+    const p = produtos.find((item) => item.id === productId);
+    if (!p || !modal) return;
+
+    modalImg.src = p.imagem;
+    modalImg.alt = p.nome;
+    modalCategory.textContent = p.categoriaLabel;
+    modalTitle.textContent = p.nome;
+    modalPrice.textContent = p.preco;
+    modalOldPrice.textContent = p.precoAntigo || "";
+    modalDesc.textContent = p.descricao;
+
+    modalSizes.innerHTML = (p.tamanhos || [])
+      .map(
+        (size, index) =>
+          `<button type="button" class="size-chip ${index === 0 ? "is-selected" : ""}">${escapeHtml(size)}</button>`
+      )
+      .join("");
+
+    modalSizes.querySelectorAll(".size-chip").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        modalSizes.querySelectorAll(".size-chip").forEach((c) => c.classList.remove("is-selected"));
+        chip.classList.add("is-selected");
+      });
+    });
+
+    modalColors.innerHTML = (p.cores || [])
+      .map(
+        (c) =>
+          `<span style="display:inline-flex;align-items:center;gap:6px;font-size:0.8rem;color:var(--ink-secondary);margin-right:10px;margin-bottom:4px;">
+            <span class="swatch" style="background-color:${escapeHtml(c.hex)};"></span>
+            ${escapeHtml(c.nome)}
+          </span>`
+      )
+      .join("");
+
+    modalHighlights.innerHTML = (p.diferenciais || [])
+      .map((item) => `<li>${escapeHtml(item)}</li>`)
+      .join("");
+
+    modalShopeeBtn.href = getProductShopeeUrl(p);
+    modalWhatsappBtn.href = config.whatsappUrl;
+
+    modal.classList.add("is-open");
+    modal.setAttribute("aria-hidden", "false");
+    document.body.style.overflow = "hidden";
+  }
+
+  function closeProductModal() {
+    if (!modal) return;
+    modal.classList.remove("is-open");
+    modal.setAttribute("aria-hidden", "true");
+    document.body.style.overflow = "";
+  }
+
+  if (productsGrid) {
+    productsGrid.addEventListener("click", (e) => {
+      const trigger = e.target.closest("[data-open-modal]");
+      if (trigger) {
+        openProductModal(trigger.dataset.openModal);
+      }
+    });
+  }
+
+  document.querySelectorAll("[data-close-modal]").forEach((el) => {
+    el.addEventListener("click", closeProductModal);
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && modal && modal.classList.contains("is-open")) {
+      closeProductModal();
+    }
+  });
+
+  // -------------------------------------------------------------------------
+  // 7. Guia de Medidas + Calculadora Inteligente
+  // -------------------------------------------------------------------------
+  const sizeTables = {
+    sutias: {
+      headers: ["Tamanho", "Numeração", "Busto (cm)", "Tórax / Abaixo do Busto (cm)"],
+      rows: [
+        ["P", "40", "82 – 86", "68 – 72"],
+        ["M", "42", "87 – 91", "73 – 77"],
+        ["G", "44", "92 – 96", "78 – 82"],
+        ["GG", "46", "97 – 102", "83 – 88"]
+      ]
+    },
+    calcinhas: {
+      headers: ["Tamanho", "Manequim", "Cintura (cm)", "Quadril (cm)"],
+      rows: [
+        ["P", "36 – 38", "64 – 70", "90 – 96"],
+        ["M", "40", "71 – 77", "97 – 103"],
+        ["G", "42 – 44", "78 – 85", "104 – 110"],
+        ["GG", "46", "86 – 93", "111 – 118"]
+      ]
+    },
+    plus: {
+      headers: ["Tamanho", "Numeração", "Busto (cm)", "Quadril (cm)"],
+      rows: [
+        ["G1", "48", "103 – 109", "119 – 125"],
+        ["G2", "50", "110 – 116", "126 – 132"],
+        ["G3", "52", "117 – 123", "133 – 140"],
+        ["G4", "54", "124 – 132", "141 – 148"]
+      ]
+    }
+  };
+
+  const sizeTableContainer = document.getElementById("sizeTableContainer");
+  const sizeTabButtons = document.querySelectorAll(".size-tab");
+
+  function renderSizeTable(key) {
+    const data = sizeTables[key];
+    if (!data || !sizeTableContainer) return;
+    sizeTableContainer.innerHTML = `
+      <table class="size-table">
+        <thead>
+          <tr>${data.headers.map((h) => `<th>${h}</th>`).join("")}</tr>
+        </thead>
+        <tbody>
+          ${data.rows
+            .map((row) => `<tr>${row.map((cell) => `<td>${cell}</td>`).join("")}</tr>`)
+            .join("")}
+        </tbody>
+      </table>
+    `;
+  }
+
+  sizeTabButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      sizeTabButtons.forEach((b) => b.classList.remove("is-active"));
+      btn.classList.add("is-active");
+      renderSizeTable(btn.dataset.sizeTab);
+    });
+  });
+
+  const sizeCalcForm = document.getElementById("sizeCalcForm");
+  const calcResult = document.getElementById("calcResult");
+
+  function suggestBustSize(cm) {
+    if (cm < 87) return "P (40)";
+    if (cm < 92) return "M (42)";
+    if (cm < 97) return "G (44)";
+    if (cm < 103) return "GG (46)";
+    if (cm < 110) return "Plus Size 48 (G1)";
+    if (cm < 117) return "Plus Size 50 (G2)";
+    if (cm < 124) return "Plus Size 52 (G3)";
+    return "Plus Size 54 (G4)";
+  }
+
+  function suggestHipSize(cm) {
+    if (cm < 97) return "P (36–38)";
+    if (cm < 104) return "M (40)";
+    if (cm < 111) return "G (42–44)";
+    if (cm < 119) return "GG (46)";
+    if (cm < 126) return "Plus Size 48 (G1)";
+    if (cm < 133) return "Plus Size 50 (G2)";
+    if (cm < 141) return "Plus Size 52 (G3)";
+    return "Plus Size 54 (G4)";
+  }
+
+  if (sizeCalcForm && calcResult) {
+    sizeCalcForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const busto = parseFloat(document.getElementById("calcBusto").value);
+      const quadril = parseFloat(document.getElementById("calcQuadril").value);
+
+      if (isNaN(busto) && isNaN(quadril)) {
+        calcResult.innerHTML = "Digite ao menos uma medida (busto ou quadril) em centímetros.";
+        calcResult.classList.add("is-visible");
+        return;
+      }
+
+      const parts = [];
+      if (!isNaN(busto)) parts.push(`Sutiã / Parte de cima: <strong>${suggestBustSize(busto)}</strong>`);
+      if (!isNaN(quadril)) parts.push(`Calcinha / 2ª Pele: <strong>${suggestHipSize(quadril)}</strong>`);
+
+      calcResult.innerHTML = `
+        <div style="display:grid;gap:6px;">
+          <span style="font-family:var(--font-tech);font-size:0.74rem;text-transform:uppercase;letter-spacing:0.1em;color:var(--gold-300);">✦ Sugestão aproximada</span>
+          ${parts.map((line) => `<div>${line}</div>`).join("")}
+          <small style="color:var(--ink-secondary);margin-top:4px;">Em dúvida entre dois tamanhos? Fale com a gente no WhatsApp!</small>
+        </div>
+      `;
+      calcResult.classList.add("is-visible");
+    });
+  }
+
+  // Inicialização
+  applyStoreConfig();
+  renderProducts();
+  renderSizeTable("sutias");
+  initScrollReveal();
+  bindCardSpotlight();
+})();
