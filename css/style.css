@@ -808,6 +808,7 @@ button {
    ========================================================================== */
 .section {
   padding: 64px 0;
+  scroll-margin-top: 92px;
 }
 
 .section--tinted {

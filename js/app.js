@@ -1,8 +1,34 @@
 (function () {
   "use strict";
 
+  const STORAGE_KEY = "bia_catalogo_draft_v1";
   const config = window.STORE_CONFIG || {};
-  const produtos = window.PRODUTOS || [];
+
+  function loadCatalogData() {
+    let categorias = Array.isArray(window.CATEGORIAS) ? window.CATEGORIAS : [];
+    let produtosList = Array.isArray(window.PRODUTOS) ? window.PRODUTOS : [];
+
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed.categorias) && parsed.categorias.length) {
+          categorias = parsed.categorias;
+        }
+        if (Array.isArray(parsed.produtos)) {
+          produtosList = parsed.produtos;
+        }
+      }
+    } catch (_) {
+      // Fallback silencioso para dados do arquivo js/produtos.js
+    }
+
+    return { categorias, produtos: produtosList };
+  }
+
+  const catalogData = loadCatalogData();
+  const categorias = catalogData.categorias;
+  const produtos = catalogData.produtos;
 
   let activeCategory = "todos";
   let searchQuery = "";
@@ -115,11 +141,11 @@
   }
 
   // -------------------------------------------------------------------------
-  // 5. Catálogo & Filtros
+  // 5. Catálogo & Filtros (Categorias dinâmicas de js/produtos.js ou Painel)
   // -------------------------------------------------------------------------
   const productsGrid = document.getElementById("productsGrid");
-  const filterPills = document.querySelectorAll("#filterPills .filter-pill");
-  const highlightBtns = document.querySelectorAll("#categoryHighlights .highlight-btn");
+  const filterPillsWrap = document.getElementById("filterPills");
+  const highlightsWrap = document.getElementById("categoryHighlights");
   const searchInput = document.getElementById("searchInput");
 
   function escapeHtml(text) {
@@ -128,6 +154,40 @@
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
+  }
+
+  function getCategoryLabel(catId, fallback) {
+    const found = categorias.find((c) => c.id === catId);
+    return found ? found.nome : (fallback || catId || "Moda Íntima");
+  }
+
+  function renderCategories() {
+    if (highlightsWrap) {
+      const items = [{ id: "todos", nome: "Todos", icone: "✦" }, ...categorias];
+      highlightsWrap.innerHTML = items
+        .map(
+          (c) => `
+            <button type="button" class="highlight-btn" data-category="${escapeHtml(c.id)}">
+              <span class="highlight-btn__ring"><span class="highlight-btn__inner">${escapeHtml(c.icone || "✦")}</span></span>
+              <span class="highlight-btn__label">${escapeHtml(c.nome)}</span>
+            </button>
+          `
+        )
+        .join("");
+    }
+
+    if (filterPillsWrap) {
+      const items = [{ id: "todos", nome: "Todos" }, ...categorias];
+      filterPillsWrap.innerHTML = items
+        .map(
+          (c) => `
+            <button type="button" class="filter-pill ${c.id === activeCategory ? "is-active" : ""}" data-category="${escapeHtml(c.id)}">
+              ${escapeHtml(c.nome)}
+            </button>
+          `
+        )
+        .join("");
+    }
   }
 
   function getProductShopeeUrl(produto) {
@@ -141,12 +201,13 @@
 
     const query = searchQuery.trim().toLowerCase();
     const filtered = produtos.filter((p) => {
+      const catLabel = getCategoryLabel(p.categoria, p.categoriaLabel);
       const matchCategory = activeCategory === "todos" || p.categoria === activeCategory;
       const matchQuery =
         !query ||
-        p.nome.toLowerCase().includes(query) ||
-        p.categoriaLabel.toLowerCase().includes(query) ||
-        p.descricao.toLowerCase().includes(query) ||
+        (p.nome || "").toLowerCase().includes(query) ||
+        catLabel.toLowerCase().includes(query) ||
+        (p.descricao || "").toLowerCase().includes(query) ||
         (p.badge && p.badge.toLowerCase().includes(query));
       return matchCategory && matchQuery;
     });
@@ -161,7 +222,7 @@
       const resetBtn = document.getElementById("resetFilterBtn");
       if (resetBtn) {
         resetBtn.addEventListener("click", () => {
-          setCategory("todos");
+          setCategory("todos", false);
           if (searchInput) searchInput.value = "";
           searchQuery = "";
           renderProducts();
@@ -173,6 +234,7 @@
     productsGrid.innerHTML = filtered
       .map((p) => {
         const shopeeHref = getProductShopeeUrl(p);
+        const catLabel = getCategoryLabel(p.categoria, p.categoriaLabel);
         const swatchesHtml = (p.cores || [])
           .slice(0, 5)
           .map(
@@ -191,7 +253,7 @@
               <button type="button" class="product-card__quickview" data-open-modal="${escapeHtml(p.id)}">Ver detalhes</button>
             </div>
             <div class="product-card__body">
-              <span class="product-card__cat">${escapeHtml(p.categoriaLabel)}</span>
+              <span class="product-card__cat">${escapeHtml(catLabel)}</span>
               <h3 class="product-card__title" data-open-modal="${escapeHtml(p.id)}">${escapeHtml(p.nome)}</h3>
               <div class="product-card__meta">
                 <div class="swatches" aria-label="Cores disponíveis">${swatchesHtml}</div>
@@ -219,12 +281,16 @@
 
   function setCategory(cat, scrollToCatalog) {
     activeCategory = cat;
-    filterPills.forEach((btn) =>
-      btn.classList.toggle("is-active", btn.dataset.category === cat)
-    );
-    highlightBtns.forEach((btn) =>
-      btn.classList.toggle("is-active", btn.dataset.category === cat)
-    );
+    if (filterPillsWrap) {
+      filterPillsWrap.querySelectorAll(".filter-pill").forEach((btn) =>
+        btn.classList.toggle("is-active", btn.dataset.category === cat)
+      );
+    }
+    if (highlightsWrap) {
+      highlightsWrap.querySelectorAll(".highlight-btn").forEach((btn) =>
+        btn.classList.toggle("is-active", btn.dataset.category === cat)
+      );
+    }
     renderProducts();
 
     if (scrollToCatalog) {
@@ -233,13 +299,19 @@
     }
   }
 
-  filterPills.forEach((btn) => {
-    btn.addEventListener("click", () => setCategory(btn.dataset.category, false));
-  });
+  if (filterPillsWrap) {
+    filterPillsWrap.addEventListener("click", (e) => {
+      const btn = e.target.closest(".filter-pill");
+      if (btn) setCategory(btn.dataset.category, false);
+    });
+  }
 
-  highlightBtns.forEach((btn) => {
-    btn.addEventListener("click", () => setCategory(btn.dataset.category, true));
-  });
+  if (highlightsWrap) {
+    highlightsWrap.addEventListener("click", (e) => {
+      const btn = e.target.closest(".highlight-btn");
+      if (btn) setCategory(btn.dataset.category, true);
+    });
+  }
 
   if (searchInput) {
     searchInput.addEventListener("input", (e) => {
@@ -270,7 +342,7 @@
 
     modalImg.src = p.imagem;
     modalImg.alt = p.nome;
-    modalCategory.textContent = p.categoriaLabel;
+    modalCategory.textContent = getCategoryLabel(p.categoria, p.categoriaLabel);
     modalTitle.textContent = p.nome;
     modalPrice.textContent = p.preco;
     modalOldPrice.textContent = p.precoAntigo || "";
@@ -451,10 +523,46 @@
     });
   }
 
+  // -------------------------------------------------------------------------
+  // 8. Navegação interna limpa (sem adicionar #secao na URL)
+  // -------------------------------------------------------------------------
+  function initCleanNavigation() {
+    document.addEventListener("click", (e) => {
+      const anchor = e.target.closest('a[href^="#"]');
+      if (!anchor) return;
+
+      const hash = anchor.getAttribute("href");
+      if (!hash || hash === "#") return;
+
+      const targetId = hash.slice(1);
+      if (targetId === "inicio") {
+        e.preventDefault();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+      }
+
+      const target = document.getElementById(targetId);
+      if (target) {
+        e.preventDefault();
+        target.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    });
+
+    if (window.location.hash && window.history && typeof window.history.replaceState === "function") {
+      try {
+        window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      } catch (_) {
+        // Ignora caso o protocolo local restrinja replaceState
+      }
+    }
+  }
+
   // Inicialização
   applyStoreConfig();
+  renderCategories();
   renderProducts();
   renderSizeTable("sutias");
   initScrollReveal();
   bindCardSpotlight();
+  initCleanNavigation();
 })();

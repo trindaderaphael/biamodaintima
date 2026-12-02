@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Painel da Loja | Bia Moda Íntima</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#160B17">
+
+  <link rel="icon" type="image/jpeg" href="assets/img/logo-bia.jpg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/admin.css">
+</head>
+<body class="admin-body">
+  <!-- Cabeçalho do Painel -->
+  <header class="admin-header">
+    <div class="container admin-header__inner">
+      <div class="brand">
+        <span class="brand__logo-wrap">
+          <img src="assets/img/logo-bia.jpg" alt="Bia Moda Íntima" class="brand__logo">
+        </span>
+        <div class="brand__text">
+          <span class="brand__name">Painel Bia Moda Íntima</span>
+          <span class="brand__tag" id="saveStatusTag">Sincronizado com a vitrine local</span>
+        </div>
+      </div>
+
+      <div class="admin-header__actions">
+        <a href="index.html" target="_blank" rel="noopener noreferrer" class="btn btn--glass btn--sm">
+          Ver Vitrine ↗
+        </a>
+        <button type="button" id="saveDirectBtn" class="btn btn--gold btn--sm" title="Sobrescreve js/produtos.js diretamente no computador">
+          Salvar em js/produtos.js
+        </button>
+        <button type="button" id="downloadJsBtn" class="btn btn--shopee btn--sm">
+          Baixar produtos.js
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container admin-main">
+    <!-- Abas de Navegação -->
+    <div class="admin-topbar">
+      <div class="admin-tabs" role="tablist" aria-label="Seções do painel">
+        <button type="button" class="admin-tab is-active" data-tab="produtos">
+          Produtos <span class="admin-tab__count" id="countProdutos">0</span>
+        </button>
+        <button type="button" class="admin-tab" data-tab="categorias">
+          Categorias <span class="admin-tab__count" id="countCategorias">0</span>
+        </button>
+        <button type="button" class="admin-tab" data-tab="publicar">
+          Como Publicar
+        </button>
+      </div>
+
+      <button type="button" id="resetDraftBtn" class="admin-reset-btn" title="Descarta edições locais e recarrega o arquivo js/produtos.js">
+        Restaurar arquivo original
+      </button>
+    </div>
+
+    <!-- ===================================================================
+         ABA 1: PRODUTOS
+         =================================================================== -->
+    <section class="admin-panel is-active" id="tab-produtos">
+      <div class="admin-grid">
+        <!-- Formulário de Produto -->
+        <div class="admin-card">
+          <div class="admin-card__head">
+            <h2 id="productFormTitle">Adicionar Novo Produto</h2>
+            <button type="button" id="cancelEditProductBtn" class="admin-link-btn" style="display: none;">Cancelar edição</button>
+          </div>
+
+          <form id="productForm" class="admin-form">
+            <input type="hidden" id="prodId">
+
+            <!-- Upload de Foto -->
+            <div class="form-group">
+              <label>Foto do Produto *</label>
+              <div class="upload-zone" id="uploadZone">
+                <input type="file" id="prodImageFile" accept="image/*" hidden>
+                <div class="upload-zone__preview" id="imagePreviewWrap">
+                  <img id="imagePreview" src="" alt="Prévia da foto" style="display: none;">
+                  <div class="upload-zone__placeholder" id="uploadPlaceholder">
+                    <span class="upload-zone__icon">📷</span>
+                    <strong>Clique ou arraste a foto aqui</strong>
+                    <small>Otimizada automaticamente para carregar rápido no celular</small>
+                  </div>
+                </div>
+                <div class="upload-zone__bar">
+                  <span id="imageMetaText">Nenhuma foto selecionada</span>
+                  <button type="button" id="pickImageBtn" class="btn btn--glass btn--sm">Escolher foto</button>
+                </div>
+              </div>
+
+              <div class="form-subinput">
+                <label for="prodImagePath">Ou informe caminho/URL da imagem (opcional)</label>
+                <input type="text" id="prodImagePath" placeholder="Ex: assets/img/prod-conjuntos.jpg">
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="prodNome">Nome da Peça *</label>
+              <input type="text" id="prodNome" required placeholder="Ex: Conjunto Renda Floral com Bojo">
+            </div>
+
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="prodCategoria">Categoria *</label>
+                <select id="prodCategoria" required></select>
+              </div>
+              <div class="form-group">
+                <label for="prodBadge">Selo de Destaque</label>
+                <input type="text" id="prodBadge" placeholder="Ex: Mais Vendido, Kit Fábrica">
+              </div>
+            </div>
+
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="prodPreco">Preço Atual *</label>
+                <input type="text" id="prodPreco" required placeholder="Ex: R$ 29,90">
+              </div>
+              <div class="form-group">
+                <label for="prodPrecoAntigo">Preço Antigo (riscado)</label>
+                <input type="text" id="prodPrecoAntigo" placeholder="Ex: R$ 39,90">
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="prodParcelamento">Frase curta abaixo do preço</label>
+              <input type="text" id="prodParcelamento" placeholder="Ex: Frete grátis com cupom Shopee">
+            </div>
+
+            <div class="form-group">
+              <label for="prodShopeeUrl">Link direto deste produto na Shopee</label>
+              <input type="url" id="prodShopeeUrl" placeholder="Deixe vazio para usar o link principal da loja na Shopee">
+            </div>
+
+            <!-- Tamanhos -->
+            <div class="form-group">
+              <label>Tamanhos disponíveis</label>
+              <div class="chip-grid" id="sizePresets">
+                <button type="button" class="toggle-chip" data-size="P">P</button>
+                <button type="button" class="toggle-chip" data-size="M">M</button>
+                <button type="button" class="toggle-chip" data-size="G">G</button>
+                <button type="button" class="toggle-chip" data-size="GG">GG</button>
+                <button type="button" class="toggle-chip" data-size="G1">G1</button>
+                <button type="button" class="toggle-chip" data-size="48">48</button>
+                <button type="button" class="toggle-chip" data-size="50">50</button>
+                <button type="button" class="toggle-chip" data-size="52">52</button>
+                <button type="button" class="toggle-chip" data-size="54">54</button>
+                <button type="button" class="toggle-chip" data-size="P (2-4)">P (2-4)</button>
+                <button type="button" class="toggle-chip" data-size="M (4-6)">M (4-6)</button>
+                <button type="button" class="toggle-chip" data-size="G (6-8)">G (6-8)</button>
+              </div>
+              <div class="inline-add">
+                <input type="text" id="customSizeInput" placeholder="Outro tamanho (ex: 46, Único)">
+                <button type="button" id="addCustomSizeBtn" class="btn btn--glass btn--sm">+ Adicionar</button>
+              </div>
+              <div class="selected-tags" id="selectedSizesList"></div>
+            </div>
+
+            <!-- Cores -->
+            <div class="form-group">
+              <label>Cores disponíveis</label>
+              <div class="color-presets" id="colorPresets"></div>
+              <div class="inline-add">
+                <input type="color" id="customColorHex" value="#8E162B" title="Escolher cor">
+                <input type="text" id="customColorName" placeholder="Nome da cor (ex: Marsala)">
+                <button type="button" id="addCustomColorBtn" class="btn btn--glass btn--sm">+ Cor</button>
+              </div>
+              <div class="selected-tags" id="selectedColorsList"></div>
+            </div>
+
+            <div class="form-group">
+              <label for="prodDescricao">Descrição da Peça</label>
+              <textarea id="prodDescricao" rows="3" placeholder="Conte o tecido, conforto, caimento..."></textarea>
+            </div>
+
+            <div class="form-group">
+              <label for="prodDiferenciais">Diferenciais (um por linha)</label>
+              <textarea id="prodDiferenciais" rows="3" placeholder="Microfibra super macia&#10;Forro 100% algodão&#10;Embalagem 100% discreta"></textarea>
+            </div>
+
+            <div class="form-actions">
+              <button type="submit" class="btn btn--gold" id="submitProductBtn" style="flex: 1;">
+                + Adicionar Produto à Vitrine
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Lista de Produtos Cadastrados -->
+        <div class="admin-card">
+          <div class="admin-card__head">
+            <h2>Produtos na Vitrine</h2>
+            <select id="adminFilterCategory" class="admin-mini-select" aria-label="Filtrar lista por categoria">
+              <option value="todos">Todas categorias</option>
+            </select>
+          </div>
+
+          <div class="admin-search">
+            <input type="search" id="adminSearchInput" placeholder="Pesquisar produto cadastrado...">
+          </div>
+
+          <div class="admin-list" id="adminProductsList"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         ABA 2: CATEGORIAS
+         =================================================================== -->
+    <section class="admin-panel" id="tab-categorias">
+      <div class="admin-grid">
+        <div class="admin-card">
+          <div class="admin-card__head">
+            <h2 id="catFormTitle">Adicionar Nova Categoria</h2>
+            <button type="button" id="cancelEditCatBtn" class="admin-link-btn" style="display: none;">Cancelar edição</button>
+          </div>
+
+          <form id="categoryForm" class="admin-form">
+            <input type="hidden" id="catEditOriginalId">
+
+            <div class="form-group">
+              <label for="catNome">Nome da Categoria *</label>
+              <input type="text" id="catNome" required placeholder="Ex: Pijamas, Baby Dolls, Kits">
+            </div>
+
+            <div class="form-group">
+              <label for="catIcone">Ícone do Destaque Circular</label>
+              <input type="text" id="catIcone" value="✦" maxlength="4" placeholder="Ex: ✦, ♡, 🌙">
+              <div class="icon-picker" id="iconPicker">
+                <button type="button" data-icon="♡">♡</button>
+                <button type="button" data-icon="✿">✿</button>
+                <button type="button" data-icon="✧">✧</button>
+                <button type="button" data-icon="★">★</button>
+                <button type="button" data-icon="◇">◇</button>
+                <button type="button" data-icon="☀">☀</button>
+                <button type="button" data-icon="☾">☾</button>
+                <button type="button" data-icon="♛">♛</button>
+                <button type="button" data-icon="❖">❖</button>
+                <button type="button" data-icon="✦">✦</button>
+                <button type="button" data-icon="🎀">🎀</button>
+                <button type="button" data-icon="💎">💎</button>
+              </div>
+            </div>
+
+            <div class="cat-live-preview">
+              <span class="highlight-btn__ring" style="background: linear-gradient(135deg, var(--gold-200), var(--gold-500), var(--lilac-glow));">
+                <span class="highlight-btn__inner" id="catPreviewIcon">✦</span>
+              </span>
+              <div>
+                <strong id="catPreviewName">Nova Categoria</strong>
+                <small id="catPreviewSlug">id: nova-categoria</small>
+              </div>
+            </div>
+
+            <button type="submit" class="btn btn--gold" id="submitCatBtn" style="width: 100%;">
+              + Criar Categoria
+            </button>
+          </form>
+        </div>
+
+        <div class="admin-card">
+          <div class="admin-card__head">
+            <h2>Categorias Ativas</h2>
+            <span class="admin-hint">A ordem aqui é a mesma da vitrine</span>
+          </div>
+          <div class="admin-list" id="adminCategoriesList"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         ABA 3: COMO PUBLICAR
+         =================================================================== -->
+    <section class="admin-panel" id="tab-publicar">
+      <div class="admin-card publish-guide">
+        <h2>Como publicar suas alterações no site online</h2>
+        <p class="publish-guide__lead">
+          Tudo o que você cadastra aqui já aparece <strong>instantaneamente</strong> no seu navegador ao clicar em <strong>"Ver Vitrine ↗"</strong>. Para que <strong>todas as clientes na internet</strong> vejam as novas fotos, produtos e categorias:
+        </p>
+
+        <div class="publish-steps">
+          <div class="publish-step">
+            <span class="publish-step__num">1</span>
+            <div>
+              <h3>Cadastre categorias, produtos e fotos</h3>
+              <p>Use as abas <strong>Produtos</strong> e <strong>Categorias</strong>. As fotos enviadas são otimizadas automaticamente para abrir rápido no celular das clientes.</p>
+            </div>
+          </div>
+
+          <div class="publish-step">
+            <span class="publish-step__num">2</span>
+            <div>
+              <h3>Salve o arquivo <code>js/produtos.js</code></h3>
+              <p>Clique em <strong>"Salvar em js/produtos.js"</strong> no topo (selecionando o arquivo <code>js/produtos.js</code> dentro da pasta do projeto) ou clique em <strong>"Baixar produtos.js"</strong> e substitua o arquivo na pasta <code>js/</code>.</p>
+            </div>
+          </div>
+
+          <div class="publish-step">
+            <span class="publish-step__num">3</span>
+            <div>
+              <h3>Envie para o GitHub (GitHub Pages)</h3>
+              <p>Faça o commit e push do arquivo <code>js/produtos.js</code> atualizado. Em ~1 minuto o site público da Bia Moda Íntima já estará atualizado com tudo novo!</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Toast de Feedback -->
+  <div class="admin-toast" id="adminToast" role="status" aria-live="polite"></div>
+
+  <script src="js/config.js"></script>
+  <script src="js/produtos.js"></script>
+  <script src="js/admin.js"></script>
+</body>
+</html>
