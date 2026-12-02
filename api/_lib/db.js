@@ -37,20 +37,75 @@ async function getCollections() {
 }
 
 /**
- * Popula o banco automaticamente na primeira vez se ambas as coleções estiverem vazias.
+ * Remove documentos duplicados com o mesmo campo `id` (mantendo o primeiro)
+ * e garante índice único em `id` para impedir duplicações futuras.
+ */
+async function deduplicateAndIndex(collection) {
+  const docs = await collection.find({}, { projection: { _id: 1, id: 1 } }).sort({ ordem: 1, _id: 1 }).toArray();
+  const seen = new Set();
+  const duplicateObjectIds = [];
+
+  for (const doc of docs) {
+    if (!doc.id) continue;
+    if (seen.has(doc.id)) {
+      duplicateObjectIds.push(doc._id);
+    } else {
+      seen.add(doc.id);
+    }
+  }
+
+  if (duplicateObjectIds.length > 0) {
+    await collection.deleteMany({ _id: { $in: duplicateObjectIds } });
+  }
+
+  await collection.createIndex({ id: 1 }, { unique: true }).catch(() => {});
+}
+
+/**
+ * Popula o banco de forma idempotente (sem risco de duplicar em requisições simultâneas)
+ * e limpa automaticamente eventuais duplicatas já criadas.
  */
 async function ensureSeeded() {
   const { categorias, produtos } = await getCollections();
-  const [catCount, prodCount] = await Promise.all([
-    categorias.estimatedDocumentCount(),
-    produtos.estimatedDocumentCount()
-  ]);
 
-  if (catCount === 0 && prodCount === 0) {
-    await categorias.insertMany(DEFAULT_CATEGORIAS);
-    await produtos.insertMany(DEFAULT_PRODUTOS);
-  } else if (catCount === 0) {
-    await categorias.insertMany(DEFAULT_CATEGORIAS);
+  if (!globalThis._biaDbInitialized) {
+    await Promise.all([
+      deduplicateAndIndex(categorias),
+      deduplicateAndIndex(produtos)
+    ]);
+
+    const [catCount, prodCount] = await Promise.all([
+      categorias.estimatedDocumentCount(),
+      produtos.estimatedDocumentCount()
+    ]);
+
+    if (catCount === 0) {
+      await categorias.bulkWrite(
+        DEFAULT_CATEGORIAS.map((doc) => ({
+          updateOne: {
+            filter: { id: doc.id },
+            update: { $setOnInsert: doc },
+            upsert: true
+          }
+        })),
+        { ordered: false }
+      );
+    }
+
+    if (catCount === 0 && prodCount === 0) {
+      await produtos.bulkWrite(
+        DEFAULT_PRODUTOS.map((doc) => ({
+          updateOne: {
+            filter: { id: doc.id },
+            update: { $setOnInsert: doc },
+            upsert: true
+          }
+        })),
+        { ordered: false }
+      );
+    }
+
+    globalThis._biaDbInitialized = true;
   }
 
   return { categorias, produtos };

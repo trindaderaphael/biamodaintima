@@ -20,6 +20,19 @@
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
+  <!-- Fundo futurista animado (Aurora + Grade Arquitetônica + Luz Interativa) -->
+  <div class="bg-stage" aria-hidden="true">
+    <div class="bg-stage__orb bg-stage__orb--violet"></div>
+    <div class="bg-stage__orb bg-stage__orb--gold"></div>
+    <div class="bg-stage__orb bg-stage__orb--rose"></div>
+    <div class="bg-stage__grid"></div>
+    <div class="bg-stage__beam"></div>
+    <div class="bg-stage__spotlight" id="bgSpotlight"></div>
+  </div>
+
+  <!-- Linha dourada de progresso de rolagem -->
+  <div class="scroll-progress" id="scrollProgress" aria-hidden="true"></div>
+
   <!-- Barra superior de vantagens Shopee -->
   <div class="top-bar">
     <div class="container top-bar__inner">
@@ -204,10 +217,13 @@
             <button type="button" class="filter-pill" data-category="kids">Kids</button>
           </div>
 
-          <div class="search-box">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-            <label for="searchInput" class="sr-only">Buscar produto</label>
-            <input type="search" id="searchInput" placeholder="Buscar sutiã, renda, plus size...">
+          <div class="catalog-toolbar__right">
+            <span class="catalog-count" id="catalogCount"></span>
+            <div class="search-box">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              <label for="searchInput" class="sr-only">Buscar produto</label>
+              <input type="search" id="searchInput" placeholder="Buscar sutiã, renda, plus size...">
+            </div>
           </div>
         </div>
 
@@ -285,25 +301,31 @@
 
           <div class="calc-card reveal">
             <h3>Calculadora de Tamanho</h3>
-            <p>Informe suas medidas em cm (pode preencher apenas uma):</p>
+            <p>Deslize ou digite suas medidas em cm para ver a sugestão instantânea:</p>
 
             <form id="sizeCalcForm">
               <div class="calc-field">
                 <label for="calcBusto"><span>Busto (cm)</span><span>Sutiãs e Conjuntos</span></label>
-                <input type="number" id="calcBusto" min="70" max="140" placeholder="Ex: 92">
+                <div class="calc-field__row">
+                  <input type="range" id="calcBustoRange" min="75" max="135" value="92" aria-label="Deslizar medida do busto">
+                  <input type="number" id="calcBusto" min="70" max="140" value="92" placeholder="92">
+                </div>
               </div>
 
               <div class="calc-field">
                 <label for="calcQuadril"><span>Quadril (cm)</span><span>Calcinhas e 2ª Pele</span></label>
-                <input type="number" id="calcQuadril" min="80" max="150" placeholder="Ex: 102">
+                <div class="calc-field__row">
+                  <input type="range" id="calcQuadrilRange" min="85" max="148" value="102" aria-label="Deslizar medida do quadril">
+                  <input type="number" id="calcQuadril" min="80" max="150" value="102" placeholder="102">
+                </div>
               </div>
 
               <button type="submit" class="btn btn--gold" style="width: 100%;">
-                Calcular Tamanho Ideal
+                Atualizar Sugestão
               </button>
             </form>
 
-            <div class="calc-result" id="calcResult" aria-live="polite"></div>
+            <div class="calc-result is-visible" id="calcResult" aria-live="polite"></div>
           </div>
         </div>
       </div>
@@ -319,25 +341,33 @@
 
         <div class="benefits-grid">
           <article class="benefit-card reveal">
-            <div class="benefit-card__icon" aria-hidden="true">🧵</div>
+            <div class="benefit-card__icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 16.8l-6.2 4.5 2.4-7.4L2 9.4h7.6L12 2z"/></svg>
+            </div>
             <h3>Direto da Fábrica</h3>
             <p>Acabamento caprichado, tecidos confortáveis e preço justo sem intermediários.</p>
           </article>
 
           <article class="benefit-card reveal">
-            <div class="benefit-card__icon" aria-hidden="true">📦</div>
+            <div class="benefit-card__icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+            </div>
             <h3>Embalagem Discreta</h3>
             <p>Seu pedido vai bem protegido e em embalagem discreta, garantindo total privacidade.</p>
           </article>
 
           <article class="benefit-card reveal">
-            <div class="benefit-card__icon" aria-hidden="true">🛍️</div>
+            <div class="benefit-card__icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+            </div>
             <h3>Garantia Shopee</h3>
             <p>Aproveite cupons de frete grátis, parcelamento e proteção ao comprador na Shopee.</p>
           </article>
 
           <article class="benefit-card reveal">
-            <div class="benefit-card__icon" aria-hidden="true">💜</div>
+            <div class="benefit-card__icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
+            </div>
             <h3>Loja Real &amp; Atendimento</h3>
             <p>Loja física em Goianira-GO e equipe pronta para tirar suas dúvidas pelo WhatsApp.</p>
           </article>
@@ -405,24 +435,30 @@
 
             <div class="store-info__list">
               <div class="store-info__item">
-                <span aria-hidden="true">📍</span>
+                <span class="store-info__icon" aria-hidden="true">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+                </span>
                 <div>
                   <strong>Endereço</strong>
                   <span id="storeAddress">Av. Goianira, Qd. 07 Lt. 11, Sala 03 — Goianira, GO • CEP 75363-217</span>
                 </div>
               </div>
               <div class="store-info__item">
-                <span aria-hidden="true">⏰</span>
+                <span class="store-info__icon" aria-hidden="true">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                </span>
                 <div>
                   <strong>Horário de Atendimento</strong>
                   <span id="storeHours">Seg a Sex: 9h às 18h • Sábado: 9h às 13h</span>
                 </div>
               </div>
               <div class="store-info__item">
-                <span aria-hidden="true">📸</span>
+                <span class="store-info__icon" aria-hidden="true">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="20" x="2" y="2" rx="5" ry="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" x2="17.51" y1="6.5" y2="6.5"/></svg>
+                </span>
                 <div>
                   <strong>Instagram Oficial</strong>
-                  <a data-link="instagram" href="https://www.instagram.com/biamodaintimaa_/" target="_blank" rel="noopener noreferrer" style="color: var(--gold-300); font-weight: 700;">@biamodaintimaa_</a>
+                  <a data-link="instagram" href="https://www.instagram.com/biamodaintimaa_/" target="_blank" rel="noopener noreferrer" style="color: var(--gold-200); font-weight: 700;">@biamodaintimaa_</a>
                 </div>
               </div>
             </div>
@@ -484,7 +520,9 @@
   <div class="modal" id="productModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle" aria-hidden="true">
     <div class="modal__backdrop" data-close-modal></div>
     <div class="modal__dialog">
-      <button type="button" class="modal__close" data-close-modal aria-label="Fechar janela">×</button>
+      <button type="button" class="modal__close" data-close-modal aria-label="Fechar janela">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
       <div class="modal__media">
         <img id="modalImg" src="" alt="">
       </div>
@@ -498,7 +536,10 @@
         <p class="modal__desc" id="modalDesc"></p>
 
         <div>
-          <div class="modal__label">Tamanhos disponíveis</div>
+          <div class="modal__label">
+            <span>Tamanhos disponíveis</span>
+            <button type="button" class="modal__size-help" id="modalSizeGuideBtn">Guia de medidas</button>
+          </div>
           <div class="size-picker" id="modalSizes"></div>
         </div>
 

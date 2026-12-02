@@ -166,6 +166,7 @@
   const filterPillsWrap = document.getElementById("filterPills");
   const highlightsWrap = document.getElementById("categoryHighlights");
   const searchInput = document.getElementById("searchInput");
+  const catalogCount = document.getElementById("catalogCount");
 
   function escapeHtml(text) {
     return String(text || "")
@@ -231,6 +232,11 @@
       return matchCategory && matchQuery;
     });
 
+    if (catalogCount) {
+      const total = filtered.length;
+      catalogCount.textContent = `${total} ${total === 1 ? "peça" : "peças"}`;
+    }
+
     if (!filtered.length) {
       productsGrid.innerHTML = `
         <div class="empty-state">
@@ -285,6 +291,7 @@
               <p class="product-card__note">${escapeHtml(p.parcelamento || "")}</p>
               <div class="product-card__actions">
                 <a class="btn btn--shopee" href="${escapeHtml(shopeeHref)}" target="_blank" rel="noopener noreferrer" data-track="product_shopee_${escapeHtml(p.id)}">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
                   Shopee
                 </a>
                 <a class="product-card__wa-btn" href="${escapeHtml(config.whatsappUrl)}" target="_blank" rel="noopener noreferrer" title="Tirar dúvida no WhatsApp" aria-label="Tirar dúvida no WhatsApp sobre ${escapeHtml(p.nome)}" data-track="product_wa_${escapeHtml(p.id)}">
@@ -423,6 +430,15 @@
     el.addEventListener("click", closeProductModal);
   });
 
+  const modalSizeGuideBtn = document.getElementById("modalSizeGuideBtn");
+  if (modalSizeGuideBtn) {
+    modalSizeGuideBtn.addEventListener("click", () => {
+      closeProductModal();
+      const target = document.getElementById("medidas");
+      if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  }
+
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && modal && modal.classList.contains("is-open")) {
       closeProductModal();
@@ -492,6 +508,10 @@
 
   const sizeCalcForm = document.getElementById("sizeCalcForm");
   const calcResult = document.getElementById("calcResult");
+  const calcBustoInput = document.getElementById("calcBusto");
+  const calcBustoRange = document.getElementById("calcBustoRange");
+  const calcQuadrilInput = document.getElementById("calcQuadril");
+  const calcQuadrilRange = document.getElementById("calcQuadrilRange");
 
   function suggestBustSize(cm) {
     if (cm < 87) return "P (40)";
@@ -515,31 +535,71 @@
     return "Plus Size 54 (G4)";
   }
 
-  if (sizeCalcForm && calcResult) {
+  function updateSizeCalculation() {
+    if (!calcResult || !calcBustoInput || !calcQuadrilInput) return;
+    const busto = parseFloat(calcBustoInput.value);
+    const quadril = parseFloat(calcQuadrilInput.value);
+
+    if (isNaN(busto) && isNaN(quadril)) {
+      calcResult.innerHTML = "Digite ou deslize uma medida em centímetros.";
+      calcResult.classList.add("is-visible");
+      return;
+    }
+
+    const parts = [];
+    if (!isNaN(busto)) parts.push(`Sutiã / Parte de cima: <strong>${suggestBustSize(busto)}</strong>`);
+    if (!isNaN(quadril)) parts.push(`Calcinha / 2ª Pele: <strong>${suggestHipSize(quadril)}</strong>`);
+
+    calcResult.innerHTML = `
+      <div style="display:grid;gap:6px;">
+        <span style="font-family:var(--font-tech);font-size:0.72rem;text-transform:uppercase;letter-spacing:0.12em;color:var(--gold-300);">✦ Sugestão em tempo real</span>
+        ${parts.map((line) => `<div>${line}</div>`).join("")}
+        <small style="color:var(--ink-secondary);margin-top:4px;">Em dúvida entre dois tamanhos? Chame no WhatsApp!</small>
+      </div>
+    `;
+    calcResult.classList.add("is-visible");
+  }
+
+  if (calcBustoRange && calcBustoInput) {
+    calcBustoRange.addEventListener("input", () => {
+      calcBustoInput.value = calcBustoRange.value;
+      updateSizeCalculation();
+    });
+    calcBustoInput.addEventListener("input", () => {
+      if (calcBustoInput.value) calcBustoRange.value = calcBustoInput.value;
+      updateSizeCalculation();
+    });
+  }
+
+  if (calcQuadrilRange && calcQuadrilInput) {
+    calcQuadrilRange.addEventListener("input", () => {
+      calcQuadrilInput.value = calcQuadrilRange.value;
+      updateSizeCalculation();
+    });
+    calcQuadrilInput.addEventListener("input", () => {
+      if (calcQuadrilInput.value) calcQuadrilRange.value = calcQuadrilInput.value;
+      updateSizeCalculation();
+    });
+  }
+
+  if (sizeCalcForm) {
     sizeCalcForm.addEventListener("submit", (e) => {
       e.preventDefault();
-      const busto = parseFloat(document.getElementById("calcBusto").value);
-      const quadril = parseFloat(document.getElementById("calcQuadril").value);
-
-      if (isNaN(busto) && isNaN(quadril)) {
-        calcResult.innerHTML = "Digite ao menos uma medida (busto ou quadril) em centímetros.";
-        calcResult.classList.add("is-visible");
-        return;
-      }
-
-      const parts = [];
-      if (!isNaN(busto)) parts.push(`Sutiã / Parte de cima: <strong>${suggestBustSize(busto)}</strong>`);
-      if (!isNaN(quadril)) parts.push(`Calcinha / 2ª Pele: <strong>${suggestHipSize(quadril)}</strong>`);
-
-      calcResult.innerHTML = `
-        <div style="display:grid;gap:6px;">
-          <span style="font-family:var(--font-tech);font-size:0.74rem;text-transform:uppercase;letter-spacing:0.1em;color:var(--gold-300);">✦ Sugestão aproximada</span>
-          ${parts.map((line) => `<div>${line}</div>`).join("")}
-          <small style="color:var(--ink-secondary);margin-top:4px;">Em dúvida entre dois tamanhos? Fale com a gente no WhatsApp!</small>
-        </div>
-      `;
-      calcResult.classList.add("is-visible");
+      updateSizeCalculation();
     });
+  }
+
+  // Barra de progresso dourada no topo
+  function initScrollProgress() {
+    const bar = document.getElementById("scrollProgress");
+    if (!bar) return;
+    const onScroll = () => {
+      const scrollable = document.documentElement.scrollHeight - window.innerHeight;
+      const pct = scrollable > 0 ? Math.min(100, (window.scrollY / scrollable) * 100) : 0;
+      bar.style.width = `${pct}%`;
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    onScroll();
   }
 
   // -------------------------------------------------------------------------
@@ -576,12 +636,29 @@
     }
   }
 
+  // Luz interativa suave no fundo futurista
+  function initBackgroundSpotlight() {
+    const spot = document.getElementById("bgSpotlight");
+    if (!spot) return;
+    window.addEventListener(
+      "pointermove",
+      (e) => {
+        spot.style.setProperty("--bg-x", `${e.clientX}px`);
+        spot.style.setProperty("--bg-y", `${e.clientY}px`);
+      },
+      { passive: true }
+    );
+  }
+
   // Inicialização
   applyStoreConfig();
   renderCategories();
   renderProducts();
   renderSizeTable("sutias");
+  updateSizeCalculation();
   initScrollReveal();
+  initScrollProgress();
+  initBackgroundSpotlight();
   bindCardSpotlight();
   initCleanNavigation();
   syncCatalogFromApi();
