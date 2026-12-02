@@ -4,9 +4,12 @@ const { DEFAULT_CATEGORIAS, DEFAULT_PRODUTOS } = require("./seed");
 const DB_NAME = process.env.MONGODB_DB || "biamodaintima";
 
 async function getClient() {
-  const uri = process.env.MONGODB_URI;
+  const uri = String(process.env.MONGODB_URI || "").trim();
   if (!uri) {
     throw new Error("Variável de ambiente MONGODB_URI não configurada.");
+  }
+  if (/\/\/[^/]*<[^>]+>@/.test(uri)) {
+    throw new Error("Remova os sinais < e > em volta da senha na MONGODB_URI na Vercel.");
   }
 
   if (!globalThis._biaMongoClientPromise) {

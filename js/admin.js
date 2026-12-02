@@ -159,7 +159,8 @@
 
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok) {
-      throw new Error(data.error || `Erro na requisição (${resp.status})`);
+      const msg = data.details ? `${data.error || "Erro"} (${data.details})` : (data.error || `Erro na requisição (${resp.status})`);
+      throw new Error(msg);
     }
     return data;
   }
@@ -247,8 +248,13 @@
             return;
           }
 
-          setStatus("MongoDB Atlas Conectado • Salva em tempo real", true);
-          await refreshFromMongo();
+          try {
+            await refreshFromMongo();
+            setStatus("MongoDB Atlas Conectado • Salva em tempo real", true);
+          } catch (mongoErr) {
+            setStatus("Erro na conexão com MongoDB Atlas", false);
+            showToast(mongoErr.message || "Não foi possível conectar ao MongoDB Atlas.");
+          }
           return;
         }
       } catch (_) {
@@ -286,9 +292,14 @@
           body: JSON.stringify({ password })
         });
         closeLoginOverlay();
-        setStatus("MongoDB Atlas Conectado • Salva em tempo real", true);
-        await refreshFromMongo();
-        showToast("Bem-vinda! Painel conectado ao MongoDB Atlas.");
+        try {
+          await refreshFromMongo();
+          setStatus("MongoDB Atlas Conectado • Salva em tempo real", true);
+          showToast("Bem-vinda! Painel conectado ao MongoDB Atlas.");
+        } catch (mongoErr) {
+          setStatus("Erro na conexão com MongoDB Atlas", false);
+          showToast(mongoErr.message || "Login ok, mas houve erro ao conectar no MongoDB.");
+        }
       } catch (err) {
         loginError.textContent = err.message || "Senha incorreta.";
         loginError.classList.add("is-visible");
