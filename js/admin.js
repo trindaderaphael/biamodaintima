@@ -17,6 +17,7 @@
   ];
 
   // Estado principal
+  let apiMode = false; // true = MongoDB Atlas via /api/* | false = Modo Local (offline)
   let categorias = [];
   let produtos = [];
   let editingProductId = null;
@@ -25,11 +26,23 @@
   let selectedColors = [];
   let currentImageValue = "";
 
-  // Elementos DOM
-  const saveStatusTag = document.getElementById("saveStatusTag");
+  // Elementos DOM gerais
+  const saveStatusBadge = document.getElementById("saveStatusTag");
+  const saveStatusText = document.getElementById("saveStatusText");
+  const saveDirectBtn = document.getElementById("saveDirectBtn");
+  const resetDraftBtn = document.getElementById("resetDraftBtn");
+  const logoutBtn = document.getElementById("logoutBtn");
   const countProdutos = document.getElementById("countProdutos");
   const countCategorias = document.getElementById("countCategorias");
   const toastEl = document.getElementById("adminToast");
+
+  // Login DOM
+  const loginOverlay = document.getElementById("loginOverlay");
+  const loginForm = document.getElementById("loginForm");
+  const loginPassword = document.getElementById("loginPassword");
+  const togglePassBtn = document.getElementById("togglePassBtn");
+  const loginError = document.getElementById("loginError");
+  const loginSubmitBtn = document.getElementById("loginSubmitBtn");
 
   // Produtos DOM
   const productForm = document.getElementById("productForm");
@@ -84,7 +97,7 @@
     toastEl.textContent = msg;
     toastEl.classList.add("is-visible");
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toastEl.classList.remove("is-visible"), 3400);
+    toastTimer = setTimeout(() => toastEl.classList.remove("is-visible"), 3600);
   }
 
   function slugify(str) {
@@ -104,38 +117,11 @@
       .replace(/"/g, "&quot;");
   }
 
-  function loadInitialState() {
-    let baseCats = Array.isArray(window.CATEGORIAS) ? JSON.parse(JSON.stringify(window.CATEGORIAS)) : [];
-    let baseProds = Array.isArray(window.PRODUTOS) ? JSON.parse(JSON.stringify(window.PRODUTOS)) : [];
-
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed.categorias) && parsed.categorias.length) {
-          baseCats = parsed.categorias;
-        }
-        if (Array.isArray(parsed.produtos)) {
-          baseProds = parsed.produtos;
-        }
-        saveStatusTag.textContent = "Rascunho local ativo • Clique em Salvar para publicar";
-      }
-    } catch (_) {
-      // ignora erro de parse
+  function setStatus(text, isOnline) {
+    if (saveStatusText) saveStatusText.textContent = text;
+    if (saveStatusBadge) {
+      saveStatusBadge.classList.toggle("status-badge--online", Boolean(isOnline));
     }
-
-    categorias = baseCats;
-    produtos = baseProds;
-  }
-
-  function persistDraft() {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ categorias, produtos }));
-      saveStatusTag.textContent = "Alterações salvas na vitrine local • Exporte js/produtos.js para publicar";
-    } catch (err) {
-      showToast("Espaço local cheio! Use fotos menores ou clique em Baixar produtos.js agora.");
-    }
-    updateCounters();
   }
 
   function updateCounters() {
@@ -146,6 +132,184 @@
   function getCategoryName(catId) {
     const found = categorias.find((c) => c.id === catId);
     return found ? found.nome : catId;
+  }
+
+  function renderAllUI() {
+    renderCategorySelects();
+    renderCategoriesList();
+    renderProductsList();
+    updateCounters();
+    updateCatPreview();
+  }
+
+  // -------------------------------------------------------------------------
+  // Comunicação com API MongoDB + Fallback Local
+  // -------------------------------------------------------------------------
+  async function apiRequest(url, options) {
+    const resp = await fetch(url, {
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      ...options
+    });
+
+    if (resp.status === 401) {
+      openLoginOverlay("Sua sessão expirou. Faça login novamente.");
+      throw new Error("Sessão expirada.");
+    }
+
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      throw new Error(data.error || `Erro na requisição (${resp.status})`);
+    }
+    return data;
+  }
+
+  function loadLocalState() {
+    let baseCats = Array.isArray(window.CATEGORIAS) ? JSON.parse(JSON.stringify(window.CATEGORIAS)) : [];
+    let baseProds = Array.isArray(window.PRODUTOS) ? JSON.parse(JSON.stringify(window.PRODUTOS)) : [];
+
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed.categorias) && parsed.categorias.length) baseCats = parsed.categorias;
+        if (Array.isArray(parsed.produtos)) baseProds = parsed.produtos;
+      }
+    } catch (_) {
+      // fallback silencioso
+    }
+
+    categorias = baseCats;
+    produtos = baseProds;
+  }
+
+  function persistLocalDraft() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ categorias, produtos }));
+      setStatus("Modo Local • Exporte js/produtos.js ou publique na Vercel", false);
+    } catch (_) {
+      showToast("Espaço local cheio! Clique em Backup produtos.js.");
+    }
+    updateCounters();
+  }
+
+  async function refreshFromMongo() {
+    const data = await apiRequest("/api/catalogo", { method: "GET" });
+    categorias = Array.isArray(data.categorias) ? data.categorias : [];
+    produtos = Array.isArray(data.produtos) ? data.produtos : [];
+    renderAllUI();
+  }
+
+  function openLoginOverlay(errorMsg) {
+    if (!loginOverlay) return;
+    loginOverlay.classList.add("is-open");
+    if (errorMsg) {
+      loginError.textContent = errorMsg;
+      loginError.classList.add("is-visible");
+    } else {
+      loginError.classList.remove("is-visible");
+    }
+    setTimeout(() => loginPassword && loginPassword.focus(), 80);
+  }
+
+  function closeLoginOverlay() {
+    if (!loginOverlay) return;
+    loginOverlay.classList.remove("is-open");
+    loginError.classList.remove("is-visible");
+    if (loginPassword) loginPassword.value = "";
+  }
+
+  async function detectBackendAndInit() {
+    if (window.location.protocol !== "file:") {
+      try {
+        const resp = await fetch("/api/auth", { cache: "no-store", credentials: "same-origin" });
+        const contentType = resp.headers.get("content-type") || "";
+        if (resp.ok && contentType.includes("application/json")) {
+          const authState = await resp.json();
+          apiMode = true;
+
+          // Ajusta botões para modo MongoDB online
+          if (saveDirectBtn) saveDirectBtn.style.display = "none";
+          if (resetDraftBtn) resetDraftBtn.style.display = "none";
+          if (logoutBtn) logoutBtn.style.display = "inline-flex";
+
+          if (!authState.configured) {
+            setStatus("Configure MONGODB_URI e ADMIN_PASSWORD na Vercel", false);
+            loadLocalState();
+            renderAllUI();
+            showToast("Servidor detectado, mas falta configurar MONGODB_URI e ADMIN_PASSWORD na Vercel.");
+            return;
+          }
+
+          if (!authState.authenticated) {
+            setStatus("Aguardando login administrativo", false);
+            openLoginOverlay("");
+            return;
+          }
+
+          setStatus("MongoDB Atlas Conectado • Salva em tempo real", true);
+          await refreshFromMongo();
+          return;
+        }
+      } catch (_) {
+        // Sem backend rodando — segue em modo local
+      }
+    }
+
+    // Modo local / arquivo estático
+    apiMode = false;
+    setStatus("Modo Local • Sem servidor MongoDB ativo", false);
+    loadLocalState();
+    renderAllUI();
+  }
+
+  // Login & Logout Handlers
+  if (togglePassBtn && loginPassword) {
+    togglePassBtn.addEventListener("click", () => {
+      loginPassword.type = loginPassword.type === "password" ? "text" : "password";
+    });
+  }
+
+  if (loginForm) {
+    loginForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const password = loginPassword.value;
+      if (!password) return;
+
+      loginSubmitBtn.disabled = true;
+      loginSubmitBtn.textContent = "Verificando...";
+      loginError.classList.remove("is-visible");
+
+      try {
+        await apiRequest("/api/auth", {
+          method: "POST",
+          body: JSON.stringify({ password })
+        });
+        closeLoginOverlay();
+        setStatus("MongoDB Atlas Conectado • Salva em tempo real", true);
+        await refreshFromMongo();
+        showToast("Bem-vinda! Painel conectado ao MongoDB Atlas.");
+      } catch (err) {
+        loginError.textContent = err.message || "Senha incorreta.";
+        loginError.classList.add("is-visible");
+      } finally {
+        loginSubmitBtn.disabled = false;
+        loginSubmitBtn.textContent = "Entrar no Painel";
+      }
+    });
+  }
+
+  if (logoutBtn) {
+    logoutBtn.addEventListener("click", async () => {
+      try {
+        await fetch("/api/auth", { method: "DELETE", credentials: "same-origin" });
+      } catch (_) {
+        // ignora erro de rede ao sair
+      }
+      setStatus("Sessão encerrada", false);
+      openLoginOverlay("");
+      showToast("Você saiu do painel com segurança.");
+    });
   }
 
   // -------------------------------------------------------------------------
@@ -205,9 +369,9 @@
           ctx.fillRect(0, 0, width, height);
           ctx.drawImage(img, 0, 0, width, height);
 
-          const dataUrl = canvas.toDataURL("image/jpeg", 0.84);
+          const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
           const kb = Math.round((dataUrl.length * 3) / 4 / 1024);
-          resolve({ dataUrl, kb, width, height });
+          resolve({ dataUrl, kb });
         };
         img.src = reader.result;
       };
@@ -217,7 +381,7 @@
 
   async function handleFileSelection(file) {
     if (!file || !file.type.startsWith("image/")) {
-      showToast("Selecione um arquivo de imagem (JPG, PNG ou WebP).");
+      showToast("Selecione uma imagem (JPG, PNG ou WebP).");
       return;
     }
     try {
@@ -234,9 +398,7 @@
   pickImageBtn.addEventListener("click", () => prodImageFile.click());
   imagePreviewWrap.addEventListener("click", () => prodImageFile.click());
   prodImageFile.addEventListener("change", (e) => {
-    if (e.target.files && e.target.files[0]) {
-      handleFileSelection(e.target.files[0]);
-    }
+    if (e.target.files && e.target.files[0]) handleFileSelection(e.target.files[0]);
   });
 
   uploadZone.addEventListener("dragover", (e) => {
@@ -247,9 +409,7 @@
   uploadZone.addEventListener("drop", (e) => {
     e.preventDefault();
     uploadZone.classList.remove("is-dragover");
-    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-      handleFileSelection(e.dataTransfer.files[0]);
-    }
+    if (e.dataTransfer.files && e.dataTransfer.files[0]) handleFileSelection(e.dataTransfer.files[0]);
   });
 
   prodImagePath.addEventListener("input", () => {
@@ -281,11 +441,9 @@
     const btn = e.target.closest(".toggle-chip");
     if (!btn) return;
     const size = btn.dataset.size;
-    if (selectedSizes.includes(size)) {
-      selectedSizes = selectedSizes.filter((s) => s !== size);
-    } else {
-      selectedSizes.push(size);
-    }
+    selectedSizes = selectedSizes.includes(size)
+      ? selectedSizes.filter((s) => s !== size)
+      : [...selectedSizes, size];
     renderSelectedSizes();
   });
 
@@ -362,7 +520,7 @@
   });
 
   // -------------------------------------------------------------------------
-  // Renderização dos Selects de Categoria & Lista de Categorias
+  // Categorias
   // -------------------------------------------------------------------------
   function renderCategorySelects() {
     const prevProdCat = prodCategoriaSelect.value;
@@ -452,42 +610,62 @@
 
   cancelEditCatBtn.addEventListener("click", resetCategoryForm);
 
-  categoryForm.addEventListener("submit", (e) => {
+  categoryForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     const nome = catNomeInput.value.trim();
     const icone = catIconeInput.value.trim() || "✦";
     if (!nome) return;
 
     const newSlug = slugify(nome) || `cat-${Date.now()}`;
+    submitCatBtn.disabled = true;
 
-    if (editingCategoryOriginalId) {
-      const cat = categorias.find((c) => c.id === editingCategoryOriginalId);
-      if (cat) {
-        cat.nome = nome;
-        cat.icone = icone;
-        // Atualiza categoriaLabel nos produtos existentes
-        produtos.forEach((p) => {
-          if (p.categoria === cat.id) p.categoriaLabel = nome;
-        });
+    try {
+      if (apiMode) {
+        if (editingCategoryOriginalId) {
+          await apiRequest("/api/categorias", {
+            method: "PUT",
+            body: JSON.stringify({ id: editingCategoryOriginalId, nome, icone })
+          });
+          showToast(`Categoria "${nome}" salva no MongoDB!`);
+        } else {
+          await apiRequest("/api/categorias", {
+            method: "POST",
+            body: JSON.stringify({ id: newSlug, nome, icone })
+          });
+          showToast(`Categoria "${nome}" publicada no ar!`);
+        }
+        await refreshFromMongo();
+      } else {
+        if (editingCategoryOriginalId) {
+          const cat = categorias.find((c) => c.id === editingCategoryOriginalId);
+          if (cat) {
+            cat.nome = nome;
+            cat.icone = icone;
+            produtos.forEach((p) => {
+              if (p.categoria === cat.id) p.categoriaLabel = nome;
+            });
+          }
+          showToast(`Categoria "${nome}" atualizada!`);
+        } else {
+          if (categorias.some((c) => c.id === newSlug)) {
+            showToast("Já existe uma categoria com esse nome.");
+            return;
+          }
+          categorias.push({ id: newSlug, nome, icone });
+          showToast(`Categoria "${nome}" adicionada!`);
+        }
+        persistLocalDraft();
+        renderAllUI();
       }
-      showToast(`Categoria "${nome}" atualizada!`);
-    } else {
-      if (categorias.some((c) => c.id === newSlug)) {
-        showToast("Já existe uma categoria com esse nome.");
-        return;
-      }
-      categorias.push({ id: newSlug, nome, icone });
-      showToast(`Categoria "${nome}" adicionada!`);
+      resetCategoryForm();
+    } catch (err) {
+      showToast(err.message || "Erro ao salvar categoria.");
+    } finally {
+      submitCatBtn.disabled = false;
     }
-
-    persistDraft();
-    renderCategorySelects();
-    renderCategoriesList();
-    renderProductsList();
-    resetCategoryForm();
   });
 
-  adminCategoriesList.addEventListener("click", (e) => {
+  adminCategoriesList.addEventListener("click", async (e) => {
     const moveBtn = e.target.closest("[data-cat-move]");
     if (moveBtn) {
       const idx = Number(moveBtn.dataset.catIndex);
@@ -495,9 +673,20 @@
       const targetIdx = dir === "up" ? idx - 1 : idx + 1;
       if (targetIdx >= 0 && targetIdx < categorias.length) {
         [categorias[idx], categorias[targetIdx]] = [categorias[targetIdx], categorias[idx]];
-        persistDraft();
-        renderCategorySelects();
-        renderCategoriesList();
+        renderAllUI();
+        if (apiMode) {
+          try {
+            await apiRequest("/api/categorias", {
+              method: "PUT",
+              body: JSON.stringify({ action: "reorder", ids: categorias.map((c) => c.id) })
+            });
+          } catch (err) {
+            showToast(err.message);
+            await refreshFromMongo();
+          }
+        } else {
+          persistLocalDraft();
+        }
       }
       return;
     }
@@ -530,25 +719,31 @@
           : `Excluir a categoria "${getCategoryName(catId)}"?`;
       if (!confirm(msg)) return;
 
-      categorias = categorias.filter((c) => c.id !== catId);
-      const fallbackCat = categorias[0];
-      produtos.forEach((p) => {
-        if (p.categoria === catId) {
-          p.categoria = fallbackCat.id;
-          p.categoriaLabel = fallbackCat.nome;
+      try {
+        if (apiMode) {
+          await apiRequest(`/api/categorias?id=${encodeURIComponent(catId)}`, { method: "DELETE" });
+          await refreshFromMongo();
+        } else {
+          categorias = categorias.filter((c) => c.id !== catId);
+          const fallbackCat = categorias[0];
+          produtos.forEach((p) => {
+            if (p.categoria === catId) {
+              p.categoria = fallbackCat.id;
+              p.categoriaLabel = fallbackCat.nome;
+            }
+          });
+          persistLocalDraft();
+          renderAllUI();
         }
-      });
-
-      persistDraft();
-      renderCategorySelects();
-      renderCategoriesList();
-      renderProductsList();
-      showToast("Categoria removida.");
+        showToast("Categoria removida.");
+      } catch (err) {
+        showToast(err.message || "Erro ao excluir categoria.");
+      }
     }
   });
 
   // -------------------------------------------------------------------------
-  // CRUD de Produtos
+  // Produtos
   // -------------------------------------------------------------------------
   function renderProductsList() {
     const filterCat = adminFilterCategory.value || "todos";
@@ -618,7 +813,7 @@
 
   cancelEditProductBtn.addEventListener("click", resetProductForm);
 
-  productForm.addEventListener("submit", (e) => {
+  productForm.addEventListener("submit", async (e) => {
     e.preventDefault();
 
     const nome = document.getElementById("prodNome").value.trim();
@@ -629,9 +824,9 @@
     const parcelamento = document.getElementById("prodParcelamento").value.trim();
     const shopeeUrl = document.getElementById("prodShopeeUrl").value.trim();
     const descricao = document.getElementById("prodDescricao").value.trim();
-    const diferenciaisRaw = document.getElementById("prodDiferenciais").value;
-    const diferenciais = diferenciaisRaw
-      .split("\n")
+    const diferenciais = document
+      .getElementById("prodDiferenciais")
+      .value.split("\n")
       .map((l) => l.trim())
       .filter(Boolean);
 
@@ -659,26 +854,51 @@
       destaque: true
     };
 
-    if (editingProductId) {
-      const idx = produtos.findIndex((p) => p.id === editingProductId);
-      if (idx !== -1) produtos[idx] = produtoObj;
-      showToast(`Produto "${nome}" atualizado!`);
-    } else {
-      produtos.unshift(produtoObj);
-      showToast(`Produto "${nome}" adicionado no topo da vitrine!`);
-    }
+    submitProductBtn.disabled = true;
+    const originalBtnText = submitProductBtn.textContent;
+    submitProductBtn.textContent = "Salvando...";
 
-    persistDraft();
-    renderCategorySelects();
-    renderProductsList();
-    renderCategoriesList();
-    resetProductForm();
+    try {
+      if (apiMode) {
+        if (editingProductId) {
+          await apiRequest("/api/produtos", {
+            method: "PUT",
+            body: JSON.stringify(produtoObj)
+          });
+          showToast(`"${nome}" atualizado no MongoDB!`);
+        } else {
+          await apiRequest("/api/produtos", {
+            method: "POST",
+            body: JSON.stringify(produtoObj)
+          });
+          showToast(`"${nome}" publicado no ar agora!`);
+        }
+        await refreshFromMongo();
+      } else {
+        if (editingProductId) {
+          const idx = produtos.findIndex((p) => p.id === editingProductId);
+          if (idx !== -1) produtos[idx] = produtoObj;
+          showToast(`Produto "${nome}" atualizado!`);
+        } else {
+          produtos.unshift(produtoObj);
+          showToast(`Produto "${nome}" adicionado no topo da vitrine!`);
+        }
+        persistLocalDraft();
+        renderAllUI();
+      }
+      resetProductForm();
+    } catch (err) {
+      showToast(err.message || "Erro ao salvar produto.");
+      submitProductBtn.textContent = originalBtnText;
+    } finally {
+      submitProductBtn.disabled = false;
+    }
   });
 
   adminFilterCategory.addEventListener("change", renderProductsList);
   adminSearchInput.addEventListener("input", renderProductsList);
 
-  adminProductsList.addEventListener("click", (e) => {
+  adminProductsList.addEventListener("click", async (e) => {
     const moveBtn = e.target.closest("[data-prod-move]");
     if (moveBtn) {
       const idx = Number(moveBtn.dataset.prodIndex);
@@ -686,8 +906,20 @@
       const targetIdx = dir === "up" ? idx - 1 : idx + 1;
       if (targetIdx >= 0 && targetIdx < produtos.length) {
         [produtos[idx], produtos[targetIdx]] = [produtos[targetIdx], produtos[idx]];
-        persistDraft();
         renderProductsList();
+        if (apiMode) {
+          try {
+            await apiRequest("/api/produtos", {
+              method: "PUT",
+              body: JSON.stringify({ action: "reorder", ids: produtos.map((p) => p.id) })
+            });
+          } catch (err) {
+            showToast(err.message);
+            await refreshFromMongo();
+          }
+        } else {
+          persistLocalDraft();
+        }
       }
       return;
     }
@@ -719,7 +951,7 @@
         setImagePreview(p.imagem, "Foto atual do produto");
       } else {
         prodImagePath.value = "";
-        setImagePreview(p.imagem || "", "Foto embutida do produto");
+        setImagePreview(p.imagem || "", "Foto salva no banco");
       }
 
       productFormTitle.textContent = `Editando: ${p.nome}`;
@@ -736,12 +968,23 @@
       const copy = JSON.parse(JSON.stringify(orig));
       copy.id = `${slugify(orig.nome) || "produto"}-${Date.now().toString(36)}`;
       copy.nome = `${orig.nome} (Cópia)`;
-      produtos.unshift(copy);
-      persistDraft();
-      renderCategorySelects();
-      renderProductsList();
-      renderCategoriesList();
-      showToast("Produto duplicado! Clique em ✎ para ajustar.");
+
+      try {
+        if (apiMode) {
+          await apiRequest("/api/produtos", {
+            method: "POST",
+            body: JSON.stringify(copy)
+          });
+          await refreshFromMongo();
+        } else {
+          produtos.unshift(copy);
+          persistLocalDraft();
+          renderAllUI();
+        }
+        showToast("Produto duplicado! Clique em ✎ para ajustar.");
+      } catch (err) {
+        showToast(err.message || "Erro ao duplicar produto.");
+      }
       return;
     }
 
@@ -750,24 +993,33 @@
       const p = produtos.find((item) => item.id === delBtn.dataset.prodDelete);
       if (!p) return;
       if (!confirm(`Excluir o produto "${p.nome}" da vitrine?`)) return;
-      produtos = produtos.filter((item) => item.id !== p.id);
-      if (editingProductId === p.id) resetProductForm();
-      persistDraft();
-      renderCategorySelects();
-      renderProductsList();
-      renderCategoriesList();
-      showToast("Produto removido.");
+
+      try {
+        if (apiMode) {
+          await apiRequest(`/api/produtos?id=${encodeURIComponent(p.id)}`, { method: "DELETE" });
+          if (editingProductId === p.id) resetProductForm();
+          await refreshFromMongo();
+        } else {
+          produtos = produtos.filter((item) => item.id !== p.id);
+          if (editingProductId === p.id) resetProductForm();
+          persistLocalDraft();
+          renderAllUI();
+        }
+        showToast("Produto removido.");
+      } catch (err) {
+        showToast(err.message || "Erro ao excluir produto.");
+      }
     }
   });
 
   // -------------------------------------------------------------------------
-  // Exportar / Salvar diretamente em js/produtos.js
+  // Exportar / Backup produtos.js
   // -------------------------------------------------------------------------
   function buildProdutosJsContent() {
     const header = [
       "/**",
       " * Catálogo de Categorias e Produtos — Bia Moda Íntima",
-      ` * Gerado pelo Painel da Loja em ${new Date().toLocaleString("pt-BR")}`,
+      ` * Exportado pelo Painel da Loja em ${new Date().toLocaleString("pt-BR")}`,
       " */"
     ].join("\n");
 
@@ -785,53 +1037,52 @@
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
-    showToast("produtos.js baixado! Substitua o arquivo dentro da pasta js/ para publicar.");
+    showToast("Backup produtos.js baixado com sucesso!");
   }
 
   document.getElementById("downloadJsBtn").addEventListener("click", downloadProdutosJs);
 
-  document.getElementById("saveDirectBtn").addEventListener("click", async () => {
-    const content = buildProdutosJsContent();
-    if (typeof window.showSaveFilePicker === "function") {
-      try {
-        const handle = await window.showSaveFilePicker({
-          suggestedName: "produtos.js",
-          types: [
-            {
-              description: "Arquivo JavaScript (js/produtos.js)",
-              accept: { "application/javascript": [".js"] }
-            }
-          ]
-        });
-        const writable = await handle.createWritable();
-        await writable.write(content);
-        await writable.close();
-        saveStatusTag.textContent = "Arquivo js/produtos.js salvo no projeto!";
-        showToast("Arquivo produtos.js salvo diretamente com sucesso!");
-        return;
-      } catch (err) {
-        if (err && err.name === "AbortError") return;
+  if (saveDirectBtn) {
+    saveDirectBtn.addEventListener("click", async () => {
+      const content = buildProdutosJsContent();
+      if (typeof window.showSaveFilePicker === "function") {
+        try {
+          const handle = await window.showSaveFilePicker({
+            suggestedName: "produtos.js",
+            types: [
+              {
+                description: "Arquivo JavaScript (js/produtos.js)",
+                accept: { "application/javascript": [".js"] }
+              }
+            ]
+          });
+          const writable = await handle.createWritable();
+          await writable.write(content);
+          await writable.close();
+          setStatus("Arquivo js/produtos.js salvo no projeto!", false);
+          showToast("Arquivo produtos.js salvo diretamente com sucesso!");
+          return;
+        } catch (err) {
+          if (err && err.name === "AbortError") return;
+        }
       }
-    }
-    downloadProdutosJs();
-  });
+      downloadProdutosJs();
+    });
+  }
 
-  document.getElementById("resetDraftBtn").addEventListener("click", () => {
-    if (!confirm("Descartar alterações locais e recarregar o catálogo salvo em js/produtos.js?")) return;
-    localStorage.removeItem(STORAGE_KEY);
-    location.reload();
-  });
+  if (resetDraftBtn) {
+    resetDraftBtn.addEventListener("click", () => {
+      if (!confirm("Descartar alterações locais e recarregar o catálogo salvo em js/produtos.js?")) return;
+      localStorage.removeItem(STORAGE_KEY);
+      location.reload();
+    });
+  }
 
   // -------------------------------------------------------------------------
   // Inicialização
   // -------------------------------------------------------------------------
-  loadInitialState();
   renderColorPresets();
   renderSelectedSizes();
   renderSelectedColors();
-  renderCategorySelects();
-  renderCategoriesList();
-  renderProductsList();
-  updateCounters();
-  updateCatPreview();
+  detectBackendAndInit();
 })();

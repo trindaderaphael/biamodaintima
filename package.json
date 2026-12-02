@@ -1,0 +1,12 @@
+{
+  "name": "biamodaintima",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Vitrine online e painel administrativo da Bia Moda Íntima (Shopee & Atacado) com MongoDB Atlas",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "mongodb": "^6.12.0"
+  }
+}

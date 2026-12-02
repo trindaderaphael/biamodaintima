@@ -27,8 +27,27 @@
   }
 
   const catalogData = loadCatalogData();
-  const categorias = catalogData.categorias;
-  const produtos = catalogData.produtos;
+  let categorias = catalogData.categorias;
+  let produtos = catalogData.produtos;
+
+  async function syncCatalogFromApi() {
+    if (window.location.protocol === "file:") return;
+    try {
+      const resp = await fetch("/api/catalogo", { cache: "no-store" });
+      if (!resp.ok) return;
+      const data = await resp.json();
+      if (Array.isArray(data.categorias) && data.categorias.length) {
+        categorias = data.categorias;
+      }
+      if (Array.isArray(data.produtos)) {
+        produtos = data.produtos;
+      }
+      renderCategories();
+      renderProducts();
+    } catch (_) {
+      // Se estiver sem backend (ex.: preview estático local), mantém os dados locais
+    }
+  }
 
   let activeCategory = "todos";
   let searchQuery = "";
@@ -565,4 +584,5 @@
   initScrollReveal();
   bindCardSpotlight();
   initCleanNavigation();
+  syncCatalogFromApi();
 })();

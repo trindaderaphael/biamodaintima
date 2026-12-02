@@ -24,7 +24,10 @@
         </span>
         <div class="brand__text">
           <span class="brand__name">Painel Bia Moda Íntima</span>
-          <span class="brand__tag" id="saveStatusTag">Sincronizado com a vitrine local</span>
+          <span class="status-badge" id="saveStatusTag">
+            <span class="status-badge__dot" aria-hidden="true"></span>
+            <span id="saveStatusText">Verificando conexão...</span>
+          </span>
         </div>
       </div>
 
@@ -35,8 +38,11 @@
         <button type="button" id="saveDirectBtn" class="btn btn--gold btn--sm" title="Sobrescreve js/produtos.js diretamente no computador">
           Salvar em js/produtos.js
         </button>
-        <button type="button" id="downloadJsBtn" class="btn btn--shopee btn--sm">
-          Baixar produtos.js
+        <button type="button" id="downloadJsBtn" class="btn btn--glass btn--sm" title="Baixar cópia de segurança em produtos.js">
+          Backup produtos.js
+        </button>
+        <button type="button" id="logoutBtn" class="btn btn--shopee btn--sm" style="display: none;">
+          Sair
         </button>
       </div>
     </div>
@@ -276,43 +282,73 @@
     </section>
 
     <!-- ===================================================================
-         ABA 3: COMO PUBLICAR
+         ABA 3: CONECTAR MONGODB & PUBLICAR
          =================================================================== -->
     <section class="admin-panel" id="tab-publicar">
       <div class="admin-card publish-guide">
-        <h2>Como publicar suas alterações no site online</h2>
+        <h2>Como publicar online com MongoDB Atlas + Vercel</h2>
         <p class="publish-guide__lead">
-          Tudo o que você cadastra aqui já aparece <strong>instantaneamente</strong> no seu navegador ao clicar em <strong>"Ver Vitrine ↗"</strong>. Para que <strong>todas as clientes na internet</strong> vejam as novas fotos, produtos e categorias:
+          Quando hospedado na <strong>Vercel</strong> com <strong>MongoDB Atlas</strong>, tudo o que você adiciona aqui em <code>/admin</code> (pelo celular ou PC) <strong>vai para o ar imediatamente para todas as clientes</strong>.
         </p>
 
         <div class="publish-steps">
           <div class="publish-step">
             <span class="publish-step__num">1</span>
             <div>
-              <h3>Cadastre categorias, produtos e fotos</h3>
-              <p>Use as abas <strong>Produtos</strong> e <strong>Categorias</strong>. As fotos enviadas são otimizadas automaticamente para abrir rápido no celular das clientes.</p>
+              <h3>Crie o banco gratuito no MongoDB Atlas</h3>
+              <p>Acesse <strong>mongodb.com/atlas</strong>, crie um cluster gratuito (<strong>M0 Free</strong>), crie um usuário/senha do banco, libere acesso de rede para <code>0.0.0.0/0</code> (Network Access) e copie a string de conexão <code>MONGODB_URI</code>.</p>
             </div>
           </div>
 
           <div class="publish-step">
             <span class="publish-step__num">2</span>
             <div>
-              <h3>Salve o arquivo <code>js/produtos.js</code></h3>
-              <p>Clique em <strong>"Salvar em js/produtos.js"</strong> no topo (selecionando o arquivo <code>js/produtos.js</code> dentro da pasta do projeto) ou clique em <strong>"Baixar produtos.js"</strong> e substitua o arquivo na pasta <code>js/</code>.</p>
+              <h3>Importe o repositório na Vercel e configure as senhas</h3>
+              <p>Em <strong>vercel.com</strong>, importe o repositório <code>biamodaintima</code> do GitHub e adicione em <strong>Environment Variables</strong>:<br>
+              <code>MONGODB_URI</code> (link do Atlas) e <code>ADMIN_PASSWORD</code> (a senha que vocês escolherem para entrar no painel).</p>
             </div>
           </div>
 
           <div class="publish-step">
             <span class="publish-step__num">3</span>
             <div>
-              <h3>Envie para o GitHub (GitHub Pages)</h3>
-              <p>Faça o commit e push do arquivo <code>js/produtos.js</code> atualizado. Em ~1 minuto o site público da Bia Moda Íntima já estará atualizado com tudo novo!</p>
+              <h3>Acesse /admin no celular como um aplicativo</h3>
+              <p>Abra <code>https://seu-site.vercel.app/admin</code> no celular, digite a senha e adicione o atalho à tela inicial. Cada produto, categoria ou foto salva já atualiza a loja em tempo real!</p>
             </div>
           </div>
         </div>
       </div>
     </section>
   </main>
+
+  <!-- Tela de Login (ativada automaticamente quando conectado ao servidor) -->
+  <div class="login-overlay" id="loginOverlay" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
+    <div class="login-card">
+      <div class="login-card__logo">
+        <img src="assets/img/logo-bia.jpg" alt="Logo Bia Moda Íntima">
+      </div>
+      <h1 id="loginTitle">Acesso ao Painel</h1>
+      <p>Digite a senha administrativa da Bia Moda Íntima para gerenciar categorias, produtos e fotos.</p>
+
+      <form id="loginForm" class="login-form">
+        <div class="login-pass-wrap">
+          <label for="loginPassword" class="sr-only">Senha do painel</label>
+          <input type="password" id="loginPassword" autocomplete="current-password" required placeholder="Digite sua senha">
+          <button type="button" class="login-pass-toggle" id="togglePassBtn" aria-label="Mostrar ou ocultar senha">👁</button>
+        </div>
+
+        <div class="login-error" id="loginError"></div>
+
+        <button type="submit" class="btn btn--gold" id="loginSubmitBtn" style="width: 100%;">
+          Entrar no Painel
+        </button>
+
+        <a href="index.html" class="btn btn--glass btn--sm" style="width: 100%;">
+          ← Voltar para a loja
+        </a>
+      </form>
+    </div>
+  </div>
 
   <!-- Toast de Feedback -->
   <div class="admin-toast" id="adminToast" role="status" aria-live="polite"></div>
