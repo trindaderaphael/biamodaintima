@@ -50,6 +50,9 @@
   const submitProductBtn = document.getElementById("submitProductBtn");
   const cancelEditProductBtn = document.getElementById("cancelEditProductBtn");
   const prodCategoriaSelect = document.getElementById("prodCategoria");
+  const prodShopeeAtivo = document.getElementById("prodShopeeAtivo");
+  const prodShopeeUrl = document.getElementById("prodShopeeUrl");
+  const shopeeToggleHint = document.getElementById("shopeeToggleHint");
   const adminFilterCategory = document.getElementById("adminFilterCategory");
   const adminSearchInput = document.getElementById("adminSearchInput");
   const adminProductsList = document.getElementById("adminProductsList");
@@ -779,6 +782,7 @@
 
     adminProductsList.innerHTML = filtered
       .map(({ p, index }) => {
+        const shopeeOn = p.shopeeAtivo !== false;
         const hasDirectLink = p.shopeeUrl && p.shopeeUrl.trim();
         return `
           <div class="admin-item">
@@ -790,10 +794,13 @@
                 <span>•</span>
                 <span>${escapeHtml(getCategoryName(p.categoria))}</span>
                 ${p.badge ? `<span>• ${escapeHtml(p.badge)}</span>` : ""}
-                ${hasDirectLink ? `<span>• Link Shopee próprio</span>` : ""}
+                ${shopeeOn && hasDirectLink ? `<span>• Link próprio</span>` : ""}
               </div>
             </div>
             <div class="admin-item__actions">
+              <button type="button" class="shopee-pill ${shopeeOn ? "shopee-pill--on" : ""}" data-prod-toggle-shopee="${escapeHtml(p.id)}" title="Clique para ${shopeeOn ? "desativar" : "ativar"} o botão da Shopee neste produto">
+                ${shopeeOn ? "Shopee ON" : "Shopee OFF"}
+              </button>
               <button type="button" class="icon-action" data-prod-move="up" data-prod-index="${index}" title="Subir na vitrine" ${index === 0 ? "disabled" : ""}>↑</button>
               <button type="button" class="icon-action" data-prod-move="down" data-prod-index="${index}" title="Descer na vitrine" ${index === produtos.length - 1 ? "disabled" : ""}>↓</button>
               <button type="button" class="icon-action" data-prod-edit="${escapeHtml(p.id)}" title="Editar">✎</button>
@@ -806,10 +813,28 @@
       .join("");
   }
 
+  function syncShopeeFieldUI() {
+    if (!prodShopeeAtivo || !prodShopeeUrl) return;
+    const enabled = prodShopeeAtivo.checked;
+    prodShopeeUrl.disabled = !enabled;
+    if (shopeeToggleHint) {
+      shopeeToggleHint.textContent = enabled
+        ? "Ativado — clientes podem comprar na Shopee ou chamar no WhatsApp"
+        : "Desativado — este produto exibirá apenas o botão do WhatsApp";
+    }
+  }
+
+  if (prodShopeeAtivo) {
+    prodShopeeAtivo.addEventListener("change", syncShopeeFieldUI);
+    syncShopeeFieldUI();
+  }
+
   function resetProductForm() {
     editingProductId = null;
     productForm.reset();
     document.getElementById("prodId").value = "";
+    if (prodShopeeAtivo) prodShopeeAtivo.checked = true;
+    syncShopeeFieldUI();
     prodImageFile.value = "";
     prodImagePath.value = "";
     setImagePreview("", "");
@@ -834,6 +859,7 @@
     const badge = document.getElementById("prodBadge").value.trim();
     const parcelamento = document.getElementById("prodParcelamento").value.trim();
     const shopeeUrl = document.getElementById("prodShopeeUrl").value.trim();
+    const shopeeAtivo = prodShopeeAtivo ? prodShopeeAtivo.checked : true;
     const descricao = document.getElementById("prodDescricao").value.trim();
     const diferenciais = document
       .getElementById("prodDiferenciais")
@@ -862,6 +888,7 @@
       diferenciais: diferenciais.length ? diferenciais : ["Acabamento de fábrica", "Embalagem 100% discreta"],
       imagem,
       shopeeUrl,
+      shopeeAtivo,
       destaque: true
     };
 
@@ -910,6 +937,38 @@
   adminSearchInput.addEventListener("input", renderProductsList);
 
   adminProductsList.addEventListener("click", async (e) => {
+    const toggleBtn = e.target.closest("[data-prod-toggle-shopee]");
+    if (toggleBtn) {
+      const id = toggleBtn.dataset.prodToggleShopee;
+      const item = produtos.find((p) => p.id === id);
+      if (!item) return;
+      const nextState = !(item.shopeeAtivo !== false);
+      item.shopeeAtivo = nextState;
+      renderProductsList();
+
+      if (editingProductId === id && prodShopeeAtivo) {
+        prodShopeeAtivo.checked = nextState;
+        syncShopeeFieldUI();
+      }
+
+      if (apiMode) {
+        try {
+          await apiRequest("/api/produtos", {
+            method: "PUT",
+            body: JSON.stringify({ action: "toggleShopee", id, shopeeAtivo: nextState })
+          });
+          showToast(nextState ? `Link da Shopee ativado em "${item.nome}".` : `Link da Shopee desativado em "${item.nome}".`);
+        } catch (err) {
+          showToast(err.message || "Erro ao alterar link da Shopee.");
+          await refreshFromMongo();
+        }
+      } else {
+        persistLocalDraft();
+        showToast(nextState ? `Link da Shopee ativado em "${item.nome}".` : `Link da Shopee desativado em "${item.nome}".`);
+      }
+      return;
+    }
+
     const moveBtn = e.target.closest("[data-prod-move]");
     if (moveBtn) {
       const idx = Number(moveBtn.dataset.prodIndex);
@@ -949,6 +1008,8 @@
       document.getElementById("prodPrecoAntigo").value = p.precoAntigo || "";
       document.getElementById("prodParcelamento").value = p.parcelamento || "";
       document.getElementById("prodShopeeUrl").value = p.shopeeUrl || "";
+      if (prodShopeeAtivo) prodShopeeAtivo.checked = p.shopeeAtivo !== false;
+      syncShopeeFieldUI();
       document.getElementById("prodDescricao").value = p.descricao || "";
       document.getElementById("prodDiferenciais").value = (p.diferenciais || []).join("\n");
 

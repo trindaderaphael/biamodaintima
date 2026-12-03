@@ -811,3 +811,100 @@
   border-radius: 50%;
   background: currentColor;
 }
+
+/* ==========================================================================
+   Switch Shopee (Formulário + Botão Rápido na Lista)
+   ========================================================================== */
+.switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: rgba(14, 7, 15, 0.58);
+  border: 1px solid var(--border-glass);
+}
+
+.switch-row__hint {
+  display: block;
+  font-size: 0.74rem;
+  color: var(--ink-muted);
+  margin-top: 2px;
+}
+
+.switch {
+  position: relative;
+  display: inline-block;
+  width: 46px;
+  height: 26px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.switch__slider {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-full);
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid var(--border-subtle);
+  transition: background-color 0.22s ease, border-color 0.22s ease;
+}
+
+.switch__slider::before {
+  content: "";
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  left: 3px;
+  top: 3px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  transition: transform 0.22s ease;
+}
+
+.switch input:checked + .switch__slider {
+  background: linear-gradient(135deg, var(--shopee-soft, #F36443), var(--shopee));
+  border-color: transparent;
+}
+
+.switch input:checked + .switch__slider::before {
+  transform: translateX(20px);
+}
+
+.form-group input:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.shopee-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--radius-full);
+  font-family: var(--font-tech);
+  font-size: 0.72rem;
+  font-weight: 700;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--ink-muted);
+  transition: all 0.2s ease;
+}
+
+.shopee-pill--on {
+  border-color: rgba(243, 100, 67, 0.5);
+  background: rgba(238, 77, 45, 0.16);
+  color: #FF8A6E;
+}
+
+.shopee-pill:hover {
+  transform: translateY(-1px);
+  border-color: var(--gold-300);
+}

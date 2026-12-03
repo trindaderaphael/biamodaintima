@@ -53,6 +53,7 @@ function sanitizeProduct(body, existingId) {
       diferenciais: diferenciais.length ? diferenciais : ["Acabamento de fábrica", "Embalagem 100% discreta"],
       imagem,
       shopeeUrl: String(body.shopeeUrl || "").trim(),
+      shopeeAtivo: body.shopeeAtivo !== false,
       destaque: Boolean(body.destaque !== false)
     }
   };
@@ -101,6 +102,19 @@ module.exports = async function handler(req, res) {
         }));
         if (ops.length) await produtos.bulkWrite(ops);
         return res.status(200).json({ ok: true });
+      }
+
+      if (body.action === "toggleShopee" && body.id) {
+        const toggleId = String(body.id).trim();
+        const shopeeAtivo = Boolean(body.shopeeAtivo);
+        const toggleRes = await produtos.updateOne(
+          { id: toggleId },
+          { $set: { shopeeAtivo, updatedAt: new Date().toISOString() } }
+        );
+        if (toggleRes.matchedCount === 0) {
+          return res.status(404).json({ error: "Produto não encontrado." });
+        }
+        return res.status(200).json({ ok: true, id: toggleId, shopeeAtivo });
       }
 
       const id = String(body.id || "").trim();
